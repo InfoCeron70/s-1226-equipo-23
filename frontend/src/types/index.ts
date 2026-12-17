@@ -1,0 +1,44 @@
+/** Dificultades disponibles para los tutoriales interactivos. */
+export type TutorialDifficulty = 'beginner' | 'intermediate' | 'advanced';
+
+/** Medalla o logro desbloqueable dentro de CodeVibe. */
+export interface Badge {
+  id: string;
+  title: string;
+  description: string;
+  icon: string;
+  unlockedAt?: string;
+}
+
+/** Perfil de usuario y progreso de gamificación. */
+export interface User {
+  id: string;
+  name: string;
+  avatarUrl: string;
+  level: number;
+  xp: number;
+  maxXp: number;
+  badges: Badge[];
+}
+
+/** Tutorial interactivo de live coding musical. */
+export interface Tutorial {
+  id: string;
+  title: string;
+  difficulty: TutorialDifficulty;
+  xpReward: number;
+  completed: boolean;
+  description: string;
+  starterCode: string;
+}
+
+/** Proyecto musical creado y compartido por la comunidad. */
+export interface Project {
+  id: string;
+  title: string;
+  authorName: string;
+  code: string;
+  bpm: number;
+  likes: number;
+  createdAt: string;
+}
