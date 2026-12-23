@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// Alineado con el PR #8 del frontend (serializado como 'guest' | 'user' | 'admin')
+enum Role {
+  GUEST
+  USER
+  ADMIN
+}
+
+enum ProgressStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum BadgeCriteriaType {
+  TUTORIALS_COMPLETED
+  PROJECTS_CREATED
+  XP_REACHED
+  LEVEL_REACHED
+}
+
+model User {
+  id           String             @id @default(uuid())
+  email        String             @unique
+  username     String             @unique
+  passwordHash String
+  role         Role               @default(USER)
+  avatarUrl    String?
+  bio          String?
+  xp           Int                @default(0)
+  level        Int                @default(1)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  projects          Project[]
+  tutorialProgress  TutorialProgress[]
+  badges            UserBadge[]
+  assistantMessages AssistantMessage[]
+  projectLikes      ProjectLike[]
+
+  @@index([role])
+  @@index([xp])
+}
+
+model Project {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  code        String
+  bpm         Int      @default(120)
+  isPublic    Boolean  @default(false)
+  // authorId requerido por el contrato del PR #8 del frontend
+  authorId    String
+  author      User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  likes       ProjectLike[]
+
+  @@index([authorId])
+  @@index([isPublic, createdAt])
+}
+
+model Sample {
+  id         String   @id @default(uuid())
+  name       String
+  slug       String   @unique
+  category   String   // 'drums' | 'bass' | 'synth' | 'fx'
+  audioUrl   String
+  durationMs Int?
+  bpm        Int?
+  tags       String[]
+  isActive   Boolean  @default(true)
+  createdAt  DateTime @default(now())
+
+  @@index([category])
+  @@index([isActive])
+}
+
+model Tutorial {
+  id            String             @id @default(uuid())
+  slug          String             @unique
+  title         String
+  description   String
+  difficulty    String             // 'beginner' | 'intermediate' | 'advanced'
+  category      String             // 'rhythm' | 'melody' | 'loops' | 'bpm'
+  order         Int
+  starterCode   String
+  instructions  String
+  expectedHints String[]
+  xpReward      Int                @default(50)
+  isPublished   Boolean            @default(true)
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  progress          TutorialProgress[]
+  assistantMessages AssistantMessage[]
+
+  @@index([order])
+  @@index([isPublished])
+}
+
+model TutorialProgress {
+  id            String         @id @default(uuid())
+  userId        String
+  tutorialId    String
+  status        ProgressStatus @default(IN_PROGRESS)
+  submittedCode String?
+  attempts      Int            @default(1)
+  completedAt   DateTime?
+  updatedAt     DateTime       @updatedAt
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tutorial Tutorial @relation(fields: [tutorialId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tutorialId])
+  @@index([userId, status])
+}
+
+model Badge {
+  id            String            @id @default(uuid())
+  slug          String            @unique
+  name          String
+  description   String
+  icon          String
+  xpBonus       Int               @default(25)
+  criteriaType  BadgeCriteriaType
+  criteriaValue Int
+  createdAt     DateTime          @default(now())
+
+  users UserBadge[]
+}
+
+model UserBadge {
+  id         String   @id @default(uuid())
+  userId     String
+  badgeId    String
+  unlockedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badge Badge @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, badgeId])
+  @@index([userId])
+}
+
+model AssistantMessage {
+  id           String   @id @default(uuid())
+  userId       String
+  tutorialId   String?
+  hintLevel    Int      @default(1) // 1 = conceptual, 2 = sintaxis
+  codeContext  String?
+  errorContext String?
+  prompt       String
+  response     String
+  usedFallback Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tutorial Tutorial? @relation(fields: [tutorialId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+}
+
+model ProjectLike {
+  id        String   @id @default(uuid())
+  userId    String
+  projectId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, projectId])
+  @@index([projectId])
+}
