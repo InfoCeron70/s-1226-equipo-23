@@ -1,4 +1,4 @@
-import { NextFunction, Request, Response } from "express";
+﻿import { NextFunction, Request, Response } from "express";
 import { createSample, deleteSample, getSampleById, listSamples } from "./samples.service";
 
 export async function listSamplesHandler(req: Request, res: Response, next: NextFunction) {
@@ -6,7 +6,7 @@ export async function listSamplesHandler(req: Request, res: Response, next: Next
     const category = typeof req.query.category === "string" ? req.query.category : undefined;
     const tag = typeof req.query.tag === "string" ? req.query.tag : undefined;
     const samples = await listSamples({ category, tag });
-    res.json({ samples });
+    res.json(samples);
   } catch (err) {
     next(err);
   }
@@ -38,3 +38,4 @@ export async function deleteSampleHandler(req: Request, res: Response, next: Nex
     next(err);
   }
 }
+

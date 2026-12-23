@@ -47,11 +47,7 @@ export async function getMyBadgesHandler(req: Request, res: Response, next: Next
       unlockedAt: unlockedMap.get(b.id) ?? null,
     }));
 
-    res.json({
-      badges,
-      unlockedCount: userBadges.length,
-      totalBadges: allBadges.length,
-    });
+    res.json(badges);
   } catch (err) {
     next(err);
   }
@@ -83,4 +79,5 @@ export async function updateUserRoleHandler(req: Request, res: Response, next: N
     next(err);
   }
 }
+
 
