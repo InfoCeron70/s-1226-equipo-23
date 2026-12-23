@@ -1,4 +1,4 @@
-import type { Badge, Project, Tutorial, User } from '../types';
+import type { Badge, Project, Tutorial, User, UserRole } from '../types';
 
 export const mockBadges: Badge[] = [
   {
@@ -23,14 +23,46 @@ export const mockBadges: Badge[] = [
   },
 ];
 
+export const mockGuestUser: User = {
+  id: 'guest',
+  name: 'Invitado',
+  avatarUrl: '',
+  role: 'guest',
+  level: 0,
+  xp: 0,
+  maxXp: 100,
+  badges: [],
+};
+
 export const mockUser: User = {
   id: 'usr-01',
   name: 'Alex Nova',
   avatarUrl: 'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=AlexNova',
+  role: 'user',
   level: 4,
   xp: 640,
   maxXp: 1000,
   badges: mockBadges.filter((badge) => Boolean(badge.unlockedAt)),
+};
+
+export const mockAdminUser: User = {
+  id: 'usr-admin',
+  name: 'Sofía Vega',
+  avatarUrl: 'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=SofiaAdmin',
+  role: 'admin',
+  level: 10,
+  xp: 920,
+  maxXp: 1000,
+  badges: mockBadges.map((badge) => ({
+    ...badge,
+    unlockedAt: badge.unlockedAt ?? '2026-12-10T12:00:00Z',
+  })),
+};
+
+export const MOCK_USERS_BY_ROLE: Record<UserRole, User> = {
+  guest: mockGuestUser,
+  user: mockUser,
+  admin: mockAdminUser,
 };
 
 export const mockTutorials: Tutorial[] = [
@@ -84,6 +116,7 @@ export const mockProjects: Project[] = [
   {
     id: 'proj-01',
     title: 'Midnight Neon Pulse',
+    authorId: 'usr-luna',
     authorName: 'LunaSynth',
     code: `stack(
   sound("bd*4, ~ sd ~ sd, hh*16").gain(0.6),
@@ -96,7 +129,8 @@ export const mockProjects: Project[] = [
   {
     id: 'proj-02',
     title: 'Cybernetic Rain Lo-Fi',
-    authorName: 'KaitoBeats',
+    authorId: 'usr-01',
+    authorName: 'Alex Nova',
     code: `stack(
   sound("bd ~ [~ bd] ~, ~ sd ~ ~").slow(1.1),
   note("<[c4,eb4,g4,bb4] [f3,ab3,c4,eb4]>").sound("sine").room(0.75)
@@ -108,6 +142,7 @@ export const mockProjects: Project[] = [
   {
     id: 'proj-03',
     title: 'Emerald Acid Loop',
+    authorId: 'usr-valeria',
     authorName: 'ValeriaCode',
     code: `stack(
   sound("bd*4, [~ hh]*4, ~ cp ~ cp"),

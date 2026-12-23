@@ -4,18 +4,30 @@ import {
   ChevronLeft,
   ChevronRight,
   Code2,
+  Lock,
+  ShieldCheck,
   User,
   Users,
   X,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
+import { isUsingMocks } from '../../services';
+import { useAppStore } from '../../store/useAppStore';
+import type { UserRole } from '../../types';
+import {
+  ROLE_LABELS,
+  isAdmin,
+  isAuthenticated,
+} from '../../utils/permissions';
 
 interface NavItem {
   to: string;
   label: string;
   icon: LucideIcon;
   hint: string;
+  requiresAuth?: boolean;
+  adminOnly?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
@@ -42,8 +54,18 @@ const NAV_ITEMS: NavItem[] = [
     label: 'Perfil',
     icon: User,
     hint: 'Nivel, progreso y medallas',
+    requiresAuth: true,
+  },
+  {
+    to: '/admin',
+    label: 'Admin',
+    icon: ShieldCheck,
+    hint: 'Gestión y moderación',
+    adminOnly: true,
   },
 ];
+
+const DEV_ROLES: UserRole[] = ['guest', 'user', 'admin'];
 
 export interface SidebarProps {
   isMobileOpen: boolean;
@@ -52,6 +74,17 @@ export interface SidebarProps {
 
 export function Sidebar({ isMobileOpen, onCloseMobile }: SidebarProps) {
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const currentUser = useAppStore((state) => state.currentUser);
+  const setMockRole = useAppStore((state) => state.setMockRole);
+
+  const authenticated = isAuthenticated(currentUser);
+  const adminUser = isAdmin(currentUser);
+  const mocksEnabled = isUsingMocks();
+
+  const visibleItems = NAV_ITEMS.filter((item) => {
+    if (item.adminOnly && !adminUser) return false;
+    return true;
+  });
 
   return (
     <>
@@ -96,8 +129,12 @@ export function Sidebar({ isMobileOpen, onCloseMobile }: SidebarProps) {
           <button
             type="button"
             onClick={() => setIsCollapsed((prev) => !prev)}
-            aria-label={isCollapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'}
-            title={isCollapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'}
+            aria-label={
+              isCollapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'
+            }
+            title={
+              isCollapsed ? 'Expandir barra lateral' : 'Colapsar barra lateral'
+            }
             className={[
               'hidden rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-cyan-400 md:inline-flex',
               isCollapsed ? 'mx-auto' : '',
@@ -113,8 +150,10 @@ export function Sidebar({ isMobileOpen, onCloseMobile }: SidebarProps) {
 
         {/* Enlaces de navegación */}
         <nav className="flex-1 space-y-1.5 p-3">
-          {NAV_ITEMS.map((item) => {
+          {visibleItems.map((item) => {
             const Icon = item.icon;
+            const isLocked = Boolean(item.requiresAuth && !authenticated);
+
             return (
               <NavLink
                 key={item.to}
@@ -155,8 +194,14 @@ export function Sidebar({ isMobileOpen, onCloseMobile }: SidebarProps) {
                         isCollapsed ? 'md:hidden' : '',
                       ].join(' ')}
                     >
-                      <div className="truncate text-sm font-semibold leading-tight">
-                        {item.label}
+                      <div className="flex items-center gap-1.5 truncate text-sm font-semibold leading-tight">
+                        <span>{item.label}</span>
+                        {isLocked && (
+                          <Lock
+                            aria-label="Requiere sesión"
+                            className="h-3.5 w-3.5 shrink-0 text-amber-400"
+                          />
+                        )}
                       </div>
                       <div
                         className={[
@@ -173,6 +218,35 @@ export function Sidebar({ isMobileOpen, onCloseMobile }: SidebarProps) {
             );
           })}
         </nav>
+
+        {/* Selector rápido de rol en móvil (modo mocks) */}
+        {mocksEnabled && (
+          <div className="border-t border-zinc-800/80 p-3 md:hidden">
+            <p className="mb-2 text-xs font-semibold tracking-wider text-zinc-400 uppercase">
+              Rol de prueba (Mock)
+            </p>
+            <div className="grid grid-cols-3 gap-1.5">
+              {DEV_ROLES.map((role) => {
+                const isSelected = currentUser.role === role;
+                return (
+                  <button
+                    key={role}
+                    type="button"
+                    onClick={() => setMockRole(role)}
+                    className={[
+                      'rounded-lg border px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                      isSelected
+                        ? 'border-cyan-400/50 bg-cyan-400/15 text-cyan-300'
+                        : 'border-zinc-800 bg-zinc-900 text-zinc-300',
+                    ].join(' ')}
+                  >
+                    {ROLE_LABELS[role]}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Pie discreto DAW */}
         <div

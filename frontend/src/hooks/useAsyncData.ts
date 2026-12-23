@@ -9,7 +9,10 @@ export interface AsyncDataResult<T> {
   retry: () => void;
 }
 
-export function useAsyncData<T>(fetcher: () => Promise<T>): AsyncDataResult<T> {
+export function useAsyncData<T>(
+  fetcher: () => Promise<T>,
+  reloadKey?: string | number,
+): AsyncDataResult<T> {
   const [data, setData] = useState<T | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -46,7 +49,7 @@ export function useAsyncData<T>(fetcher: () => Promise<T>): AsyncDataResult<T> {
     return () => {
       isCancelled = true;
     };
-  }, [fetcher, reloadToken]);
+  }, [fetcher, reloadToken, reloadKey]);
 
   return { data, setData, isLoading, error, retry };
 }

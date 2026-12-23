@@ -1,3 +1,6 @@
+/** Roles de acceso disponibles en CodeVibe. */
+export type UserRole = 'guest' | 'user' | 'admin';
+
 /** Dificultades disponibles para los tutoriales interactivos. */
 export type TutorialDifficulty = 'beginner' | 'intermediate' | 'advanced';
 
@@ -15,6 +18,7 @@ export interface User {
   id: string;
   name: string;
   avatarUrl: string;
+  role: UserRole;
   level: number;
   xp: number;
   maxXp: number;
@@ -36,6 +40,7 @@ export interface Tutorial {
 export interface Project {
   id: string;
   title: string;
+  authorId: string;
   authorName: string;
   code: string;
   bpm: number;
