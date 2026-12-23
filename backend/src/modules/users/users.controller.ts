@@ -1,4 +1,4 @@
-import { NextFunction, Request, Response } from "express";
+﻿import { NextFunction, Request, Response } from "express";
 import { prisma } from "../../config/prisma";
 import { listMyProjects } from "../projects/projects.service";
 import {
@@ -47,11 +47,7 @@ export async function getMyBadgesHandler(req: Request, res: Response, next: Next
       unlockedAt: unlockedMap.get(b.id) ?? null,
     }));
 
-    res.json({
-      badges,
-      unlockedCount: userBadges.length,
-      totalBadges: allBadges.length,
-    });
+    res.json(badges);
   } catch (err) {
     next(err);
   }
@@ -60,7 +56,7 @@ export async function getMyBadgesHandler(req: Request, res: Response, next: Next
 export async function getMyProjectsAliasHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const projects = await listMyProjects(req.user!.id);
-    res.json({ projects });
+    res.json(projects);
   } catch (err) {
     next(err);
   }
@@ -83,3 +79,5 @@ export async function updateUserRoleHandler(req: Request, res: Response, next: N
     next(err);
   }
 }
+
+

@@ -1,11 +1,11 @@
-import { NextFunction, Request, Response } from "express";
+﻿import { NextFunction, Request, Response } from "express";
 import { HttpError } from "../../utils/httpError";
 import { getUserGamification, listAllBadges } from "./gamification.service";
 
 export async function getBadgesHandler(_req: Request, res: Response, next: NextFunction) {
   try {
     const badges = await listAllBadges();
-    res.json({ badges });
+    res.json(badges);
   } catch (err) {
     next(err);
   }
@@ -20,3 +20,4 @@ export async function getMyGamificationHandler(req: Request, res: Response, next
     next(err);
   }
 }
+
