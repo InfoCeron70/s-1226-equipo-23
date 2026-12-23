@@ -1,19 +1,31 @@
 import { AudioWaveform, Menu, Sparkles } from 'lucide-react';
-import { mockUser } from '../../data/mockData';
-import { UserAvatar } from '../ui';
+import { isUsingMocks } from '../../services';
+import { useAppStore } from '../../store/useAppStore';
+import type { UserRole } from '../../types';
+import { ROLE_LABELS, isAuthenticated } from '../../utils/permissions';
+import { RoleBadge, UserAvatar } from '../ui';
 
 export interface TopBarProps {
   onOpenMobileMenu: () => void;
 }
 
+const DEV_ROLES: UserRole[] = ['guest', 'user', 'admin'];
+
 export function TopBar({ onOpenMobileMenu }: TopBarProps) {
-  const xpPercentage = Math.min(
-    100,
-    Math.max(0, Math.round((mockUser.xp / mockUser.maxXp) * 100)),
-  );
+  const currentUser = useAppStore((state) => state.currentUser);
+  const setMockRole = useAppStore((state) => state.setMockRole);
+
+  const authenticated = isAuthenticated(currentUser);
+  const mocksEnabled = isUsingMocks();
+  const xpPercentage = authenticated
+    ? Math.min(
+        100,
+        Math.max(0, Math.round((currentUser.xp / currentUser.maxXp) * 100)),
+      )
+    : 0;
 
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between border-b border-zinc-800/90 bg-zinc-950/90 px-4 backdrop-blur-md">
+    <header className="flex h-16 shrink-0 items-center justify-between gap-3 border-b border-zinc-800/90 bg-zinc-950/90 px-4 backdrop-blur-md">
       {/* Izquierda: botón móvil + marca CodeVibe */}
       <div className="flex items-center gap-3">
         <button
@@ -40,45 +52,89 @@ export function TopBar({ onOpenMobileMenu }: TopBarProps) {
         </div>
       </div>
 
-      {/* Derecha: resumen de usuario (Nivel, barra mini XP y avatar) */}
+      {/* Centro/Derecha: selector dev de roles (solo en modo mocks) + usuario */}
       <div className="flex items-center gap-3.5">
-        <div className="hidden flex-col items-end gap-1 sm:flex">
-          <div className="flex items-center gap-2.5 text-sm">
-            <span className="font-semibold text-zinc-100">{mockUser.name}</span>
-            <span className="inline-flex items-center gap-1 rounded-md border border-cyan-400/35 bg-cyan-400/10 px-2 py-0.5 text-xs font-semibold text-cyan-300">
-              <Sparkles className="h-3.5 w-3.5" />
-              Nivel {mockUser.level}
+        {mocksEnabled && (
+          <div
+            role="group"
+            aria-label="Selector rápido de rol en modo mock"
+            className="hidden items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900/90 p-1 md:flex"
+          >
+            <span className="hidden px-1.5 font-mono text-xs font-semibold text-zinc-400 lg:inline">
+              MOCK:
             </span>
+            {DEV_ROLES.map((role) => {
+              const isSelected = currentUser.role === role;
+              return (
+                <button
+                  key={role}
+                  type="button"
+                  onClick={() => setMockRole(role)}
+                  aria-pressed={isSelected}
+                  className={[
+                    'rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer',
+                    isSelected
+                      ? 'bg-cyan-400/20 text-cyan-300 ring-1 ring-cyan-400/40'
+                      : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200',
+                  ].join(' ')}
+                >
+                  {ROLE_LABELS[role]}
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="hidden flex-col items-end gap-1 sm:flex">
+          <div className="flex items-center gap-2 text-sm">
+            <span className="font-semibold text-zinc-100">
+              {currentUser.name}
+            </span>
+            <RoleBadge role={currentUser.role} showIcon={false} />
+            {authenticated && (
+              <span className="inline-flex items-center gap-1 rounded-md border border-cyan-400/35 bg-cyan-400/10 px-2 py-0.5 text-xs font-semibold text-cyan-300">
+                <Sparkles className="h-3.5 w-3.5" />
+                Nivel {currentUser.level}
+              </span>
+            )}
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <div
-              className="h-2 w-32 overflow-hidden rounded-full bg-zinc-800"
-              role="progressbar"
-              aria-label="Progreso de experiencia"
-              aria-valuenow={mockUser.xp}
-              aria-valuemin={0}
-              aria-valuemax={mockUser.maxXp}
-            >
+          {authenticated ? (
+            <div className="flex items-center gap-2.5">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 transition-all duration-300"
-                style={{ width: `${xpPercentage}%` }}
-              />
+                className="h-2 w-32 overflow-hidden rounded-full bg-zinc-800"
+                role="progressbar"
+                aria-label="Progreso de experiencia"
+                aria-valuenow={currentUser.xp}
+                aria-valuemin={0}
+                aria-valuemax={currentUser.maxXp}
+              >
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-cyan-400 to-violet-500 transition-all duration-300"
+                  style={{ width: `${xpPercentage}%` }}
+                />
+              </div>
+              <span className="font-mono text-xs font-medium text-zinc-300">
+                {currentUser.xp} / {currentUser.maxXp} XP
+              </span>
             </div>
-            <span className="font-mono text-xs font-medium text-zinc-300">
-              {mockUser.xp} / {mockUser.maxXp} XP
+          ) : (
+            <span className="text-xs text-zinc-400">
+              Modo demo · Sin sesión activa
             </span>
-          </div>
+          )}
         </div>
 
         {/* Vista compacta en móvil */}
         <div className="flex items-center gap-1.5 sm:hidden">
-          <span className="rounded-md border border-cyan-400/35 bg-cyan-400/10 px-2 py-0.5 text-xs font-semibold text-cyan-300">
-            Nv. {mockUser.level}
-          </span>
+          <RoleBadge role={currentUser.role} showIcon={false} />
         </div>
 
-        <UserAvatar name={mockUser.name} avatarUrl={mockUser.avatarUrl} size="sm" />
+        <UserAvatar
+          name={currentUser.name}
+          avatarUrl={currentUser.avatarUrl}
+          size="sm"
+        />
       </div>
     </header>
   );

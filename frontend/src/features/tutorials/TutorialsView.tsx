@@ -3,6 +3,7 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
@@ -11,6 +12,7 @@ import { useAsyncData } from '../../hooks/useAsyncData';
 import { codevibeApi } from '../../services';
 import { useAppStore } from '../../store/useAppStore';
 import type { TutorialDifficulty } from '../../types';
+import { canManageTutorials } from '../../utils/permissions';
 
 const DIFFICULTY_STYLES: Record<
   TutorialDifficulty,
@@ -32,6 +34,7 @@ const DIFFICULTY_STYLES: Record<
 
 export function TutorialsView() {
   const setCode = useAppStore((state) => state.setCode);
+  const currentUser = useAppStore((state) => state.currentUser);
   const navigate = useNavigate();
 
   const {
@@ -43,6 +46,7 @@ export function TutorialsView() {
 
   const tutorialList = tutorials ?? [];
   const completedCount = tutorialList.filter((t) => t.completed).length;
+  const canManage = canManageTutorials(currentUser);
 
   const handleOpenInStudio = (starterCode: string) => {
     setCode(starterCode);
@@ -66,14 +70,23 @@ export function TutorialsView() {
           </div>
         </div>
 
-        {!isLoading && !error && (
-          <div className="inline-flex items-center gap-2 rounded-full border border-zinc-700 bg-zinc-900/90 px-4 py-1.5 text-sm font-medium text-zinc-200">
-            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-            <span>
-              {completedCount} de {tutorialList.length} completados
+        <div className="flex flex-wrap items-center gap-2.5">
+          {canManage && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-500/45 bg-violet-500/15 px-3.5 py-1.5 text-xs font-semibold text-violet-200 sm:text-sm">
+              <ShieldCheck className="h-4 w-4 text-violet-300" />
+              <span>Gestión Admin activa</span>
             </span>
-          </div>
-        )}
+          )}
+
+          {!isLoading && !error && (
+            <div className="inline-flex items-center gap-2 rounded-full border border-zinc-700 bg-zinc-900/90 px-4 py-1.5 text-sm font-medium text-zinc-200">
+              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+              <span>
+                {completedCount} de {tutorialList.length} completados
+              </span>
+            </div>
+          )}
+        </div>
       </header>
 
       {isLoading ? (
