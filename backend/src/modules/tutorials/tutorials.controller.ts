@@ -1,10 +1,10 @@
-import { NextFunction, Request, Response } from "express";
+﻿import { NextFunction, Request, Response } from "express";
 import { completeTutorial, getTutorialByIdOrSlug, listTutorials } from "./tutorials.service";
 
 export async function listTutorialsHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const tutorials = await listTutorials(req.user?.id);
-    res.json({ tutorials });
+    res.json(tutorials);
   } catch (err) {
     next(err);
   }
@@ -31,3 +31,4 @@ export async function completeTutorialHandler(req: Request, res: Response, next:
     next(err);
   }
 }
+

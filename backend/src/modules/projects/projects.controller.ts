@@ -1,4 +1,4 @@
-import { NextFunction, Request, Response } from "express";
+﻿import { NextFunction, Request, Response } from "express";
 import {
   createProject,
   deleteProject,
@@ -12,7 +12,7 @@ import {
 export async function listPublicHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const projects = await listPublicProjects(req.user?.id);
-    res.json({ projects });
+    res.json(projects);
   } catch (err) {
     next(err);
   }
@@ -21,7 +21,7 @@ export async function listPublicHandler(req: Request, res: Response, next: NextF
 export async function listMineHandler(req: Request, res: Response, next: NextFunction) {
   try {
     const projects = await listMyProjects(req.user!.id);
-    res.json({ projects });
+    res.json(projects);
   } catch (err) {
     next(err);
   }
@@ -71,3 +71,4 @@ export async function toggleLikeHandler(req: Request, res: Response, next: NextF
     next(err);
   }
 }
+
