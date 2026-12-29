@@ -8,3 +8,8 @@ export const askTutorSchema = z.object({
   tutorialId: z.string().uuid().optional(),
   hintLevel: z.coerce.number().int().min(1).max(2).default(1),
 });
+
+export const evaluateCodeSchema = z.object({
+  code: z.string().min(1, "Envía el código a evaluar").max(15000),
+  bpm: z.coerce.number().int().min(40).max(240).optional(),
+});

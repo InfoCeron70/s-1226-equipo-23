@@ -15,13 +15,15 @@ export async function getUserProfile(userId: string) {
         where: { status: "COMPLETED" },
         select: { tutorialId: true, completedAt: true },
       },
-      _count: {
-        select: { projects: true },
+      projects: {
+        select: { _count: { select: { likes: true } } },
       },
     },
   });
 
   if (!user) throw new HttpError(404, "Usuario no encontrado.");
+
+  const totalLikesReceived = user.projects.reduce((sum, p) => sum + p._count.likes, 0);
 
   return {
     id: user.id,
@@ -31,14 +33,75 @@ export async function getUserProfile(userId: string) {
     avatarUrl: user.avatarUrl,
     bio: user.bio,
     ...getLevelProgress(user.xp),
-    projectsCount: user._count.projects,
+    projectsCount: user.projects.length,
     tutorialsCompleted: user.tutorialProgress.length,
+    totalLikesReceived,
     badges: user.badges.map((ub) => ({
       slug: ub.badge.slug,
       name: ub.badge.name,
       description: ub.badge.description,
       icon: ub.badge.icon,
       unlockedAt: ub.unlockedAt,
+    })),
+    createdAt: user.createdAt,
+  };
+}
+
+export async function getPublicUserProfile(usernameOrId: string) {
+  const user = await prisma.user.findFirst({
+    where: {
+      OR: [{ id: usernameOrId }, { username: usernameOrId }],
+    },
+    include: {
+      badges: {
+        include: { badge: true },
+        orderBy: { unlockedAt: "desc" },
+      },
+      tutorialProgress: {
+        where: { status: "COMPLETED" },
+        select: { id: true },
+      },
+      projects: {
+        where: { isPublic: true },
+        orderBy: { updatedAt: "desc" },
+        include: { _count: { select: { likes: true, comments: true } } },
+      },
+    },
+  });
+
+  if (!user) throw new HttpError(404, "Usuario no encontrado.");
+
+  const totalLikesReceived = user.projects.reduce((sum, p) => sum + p._count.likes, 0);
+
+  return {
+    id: user.id,
+    username: user.username,
+    role: toFrontendRole(user.role),
+    avatarUrl: user.avatarUrl,
+    bio: user.bio,
+    ...getLevelProgress(user.xp),
+    stats: {
+      publicProjectsCount: user.projects.length,
+      tutorialsCompleted: user.tutorialProgress.length,
+      totalLikesReceived,
+      badgesUnlocked: user.badges.length,
+    },
+    badges: user.badges.map((ub) => ({
+      slug: ub.badge.slug,
+      name: ub.badge.name,
+      description: ub.badge.description,
+      icon: ub.badge.icon,
+      unlockedAt: ub.unlockedAt,
+    })),
+    publicProjects: user.projects.map((p) => ({
+      id: p.id,
+      title: p.title,
+      description: p.description,
+      code: p.code,
+      bpm: p.bpm,
+      likesCount: p._count.likes,
+      commentsCount: p._count.comments,
+      updatedAt: p.updatedAt,
     })),
     createdAt: user.createdAt,
   };

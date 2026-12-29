@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 const prisma = new PrismaClient();
 
 async function main() {
-  console.log("Seeding CodeVibe database...");
+  console.log("Seeding CodeVibe database (Strudel syntax + Sprint 3 Code Jams)...");
 
   const adminPassword = await bcrypt.hash("Admin1234!", 10);
   const demoPassword = await bcrypt.hash("CodeVibe1234!", 10);
@@ -31,7 +31,7 @@ async function main() {
       username: "demo_creator",
       passwordHash: demoPassword,
       role: Role.USER,
-      bio: "Explorando beats y código en CodeVibe",
+      bio: "Explorando beats y código en CodeVibe con Strudel",
       xp: 50,
       level: 1,
     },
@@ -45,7 +45,7 @@ async function main() {
       audioUrl: "https://example.com/samples/kick-808.wav",
       durationMs: 420,
       bpm: 120,
-      tags: ["kick", "808", "hiphop", "trap"],
+      tags: ["bd", "kick", "808", "hiphop", "trap"],
     },
     {
       name: "Snare Crisp",
@@ -54,7 +54,7 @@ async function main() {
       audioUrl: "https://example.com/samples/snare-crisp.wav",
       durationMs: 280,
       bpm: 120,
-      tags: ["snare", "drums", "pop"],
+      tags: ["sd", "snare", "drums", "pop"],
     },
     {
       name: "Hi-Hat Closed",
@@ -63,7 +63,7 @@ async function main() {
       audioUrl: "https://example.com/samples/hihat-closed.wav",
       durationMs: 120,
       bpm: 120,
-      tags: ["hihat", "percussion"],
+      tags: ["hh", "hihat", "percussion"],
     },
     {
       name: "Sub Bass Warm",
@@ -93,72 +93,65 @@ async function main() {
     });
   }
 
+  // Sintaxis unificada al formato Strudel del editor frontend
   const tutorials = [
     {
       slug: "primer-beat-en-codigo",
       title: "Crea tu primer beat en código",
-      description: "Aprende a disparar un kick y un snare básicos sincronizados con el BPM.",
+      description: "Aprende a disparar un bombo (bd) y una caja (sd) en capas usando stack().",
       difficulty: "beginner",
       category: "rhythm",
       order: 1,
-      starterCode: `bpm(120)
-// Escribe un patrón usando kick y snare
-kick("x---x---")`,
-      instructions: "Agrega una línea de snare en los tiempos 2 y 4 para completar el pulso básico.",
+      starterCode: 'stack(\n  sound("bd*4")\n)',
+      instructions: "Agrega una capa de snare (sd) en los tiempos 2 y 4 dentro de stack().",
       expectedHints: [
-        "Piensa en qué tiempos cae la caja (snare) en un compás de 4/4.",
-        'Prueba agregando: snare("----x-------x---") debajo del kick.',
+        'En Strudel, stack() combina sonidos al mismo tiempo. Usa "~" para silencios.',
+        'Prueba: stack(sound("bd*4"), sound("~ sd ~ sd"))',
       ],
       xpReward: 50,
     },
     {
       slug: "bucles-y-hihats",
-      title: "Bucles y Hi-Hats",
-      description: "Usa repetición para crear patrones constantes de hi-hat sin copiar líneas.",
+      title: "Subdivisiones y Hi-Hats",
+      description: "Usa multiplicadores en mini-notación para crear patrones rápidos de hi-hat.",
       difficulty: "beginner",
       category: "loops",
       order: 2,
-      starterCode: `bpm(118)
-kick("x---x---")
-snare("----x---")`,
-      instructions: "Añade un bucle o secuencia repetitiva para el hi-hat en cada tiempo.",
+      starterCode: 'stack(\n  sound("bd*4"),\n  sound("~ sd ~ sd")\n)',
+      instructions: "Añade una línea de hi-hat (hh) repitiéndose 8 veces por ciclo.",
       expectedHints: [
-        "Un patrón repetitivo le da movimiento constante al beat.",
-        'Puedes usar repeat(4, () => hihat("x-x-")) o una cadena con corcheas.',
+        "El operador * repite un sonido dentro del mismo ciclo sin duplicar código.",
+        'Agrega sound("hh*8") como tercera capa dentro de stack().',
       ],
       xpReward: 75,
     },
     {
       slug: "control-de-bpm",
-      title: "Dominando el tempo (BPM)",
-      description: "Experimenta cambiando el BPM para pasar de lo-fi lento a house energético.",
+      title: "Dominando el tempo (CPS / BPM)",
+      description: "Ajusta la velocidad del ciclo para pasar de un vibe lo-fi a house energético.",
       difficulty: "beginner",
       category: "bpm",
       order: 3,
-      starterCode: `bpm(90)
-kick("x---x---")
-snare("----x---")`,
-      instructions: "Ajusta el BPM a un rango house (120–128) y combina al menos un bajo.",
+      starterCode: 'stack(\n  sound("bd ~ bd ~"),\n  sound("~ sd ~ sd")\n).cpm(90/4)',
+      instructions: "Sube el tempo a un rango house (120-128 BPM) y agrega hi-hats.",
       expectedHints: [
-        "El género house suele moverse alrededor de 124 BPM.",
-        'Actualiza la primera línea a bpm(124) y añade bass("C2---G2-").',
+        "Usa .cpm(bpm / 4) para controlar los ciclos por minuto desde BPM.",
+        'Cambia .cpm(90/4) por .cpm(124/4) y añade sound("hh*8").',
       ],
       xpReward: 80,
     },
     {
       slug: "primera-melodia-synth",
       title: "Tu primera melodía con sintetizador",
-      description: "Combina notas en una escala sencilla sobre tu ritmo base.",
+      description: "Combina notas musicales en una escala sencilla sobre tu base rítmica.",
       difficulty: "intermediate",
       category: "melody",
       order: 4,
-      starterCode: `bpm(110)
-kick("x---x---")
-snare("----x---")`,
-      instructions: "Agrega una secuencia de sintetizador con al menos 4 notas.",
+      starterCode: 'stack(\n  sound("bd*4"),\n  sound("~ sd ~ sd")\n)',
+      instructions: "Agrega una secuencia melódica con note() usando al menos 4 notas.",
       expectedHints: [
-        "Mantener las notas dentro de una misma escala (ej. Do menor) suena armónico.",
-        'Prueba: synth("C4 Eb4 G4 Bb4")',
+        "Mantener las notas en Do menor (c4 eb4 g4 bb4) suena armónico de inmediato.",
+        'Prueba: note("c4 eb4 g4 bb4").s("sawtooth")',
       ],
       xpReward: 100,
     },
@@ -228,24 +221,64 @@ snare("----x---")`,
     });
   }
 
-  const existingProjects = await prisma.project.count({ where: { authorId: demoUser.id } });
-  if (existingProjects === 0) {
-    await prisma.project.create({
+  let starterProject = await prisma.project.findFirst({
+    where: { authorId: demoUser.id, title: "Neon Lo-Fi Starter" },
+  });
+
+  if (!starterProject) {
+    starterProject = await prisma.project.create({
       data: {
         title: "Neon Lo-Fi Starter",
-        description: "Beat base de ejemplo para probar el estudio.",
-        code: `bpm(92)
-kick("x---x---")
-snare("----x---")
-hihat("x-x-x-x-")`,
+        description: "Beat base en Strudel para probar el estudio.",
+        code: 'stack(\n  sound("bd ~ bd ~"),\n  sound("~ sd ~ sd"),\n  sound("hh*8")\n).cpm(92/4)',
         bpm: 92,
         isPublic: true,
         authorId: demoUser.id,
       },
     });
+  } else {
+    starterProject = await prisma.project.update({
+      where: { id: starterProject.id },
+      data: {
+        description: "Beat base en Strudel para probar el estudio.",
+        code: 'stack(\n  sound("bd ~ bd ~"),\n  sound("~ sd ~ sd"),\n  sound("hh*8")\n).cpm(92/4)',
+      },
+    });
   }
 
-  console.log(`Seed completado. Admin: ${admin.email} | Demo: ${demoUser.email}`);
+  // Code Jam semanal inicial (Sprint 3)
+  const now = new Date();
+  const nextWeek = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+
+  const jam = await prisma.codeJam.upsert({
+    where: { slug: "jam-neon-nights" },
+    update: {},
+    create: {
+      slug: "jam-neon-nights",
+      title: "Code Jam #1: Neon Nights",
+      theme: "Lo-Fi / Synthwave Nocturno",
+      description: "Parte de la plantilla base y agrega una melodía o variación rítmica que suene a noche de ciudad.",
+      templateCode: 'stack(\n  sound("bd ~ [bd bd] ~"),\n  sound("~ sd ~ sd"),\n  sound("hh*8")\n).cpm(105/4)',
+      xpReward: 120,
+      startsAt: now,
+      endsAt: nextWeek,
+      isActive: true,
+    },
+  });
+
+  // Comentario demo inicial
+  const existingComments = await prisma.comment.count({ where: { projectId: starterProject.id } });
+  if (existingComments === 0) {
+    await prisma.comment.create({
+      data: {
+        content: "¡Excelente base lo-fi para arrancar! Prueba agregarle un bajo suave con note().",
+        authorId: admin.id,
+        projectId: starterProject.id,
+      },
+    });
+  }
+
+  console.log(`Seed completo. Admin: ${admin.email} | Demo: ${demoUser.email} | Jam: ${jam.slug}`);
 }
 
 main()
