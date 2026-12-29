@@ -1,17 +1,18 @@
 import { env } from "../../config/env";
 import { prisma } from "../../config/prisma";
+import { HttpError } from "../../utils/httpError";
+import { hasInappropriateLanguage } from "../../utils/moderation";
 
-const SYSTEM_PROMPT = `Eres el Tutor IA de CodeVibe, una plataforma EdTech donde se aprende programación creando música con código.
-Reglas pedagógicas:
-1. Responde siempre en español claro, breve y alentador.
-2. Usa el modo "Pistas progresivas":
-   - Nivel 1 (conceptual): explica la idea o la causa del error sin dar el código final.
-   - Nivel 2 (sintaxis): da una pista concreta de sintaxis o un fragmento corto de ejemplo sin resolver todo el reto.
-3. No inventes comandos fuera del dominio musical/DSL de CodeVibe (bpm, kick, snare, hihat, bass, synth, repeat).
-4. Mantén las respuestas estrictamente dentro del aprendizaje musical y de programación.`;
+const SYSTEM_PROMPT = [
+  "Eres el Tutor IA de CodeVibe, una plataforma EdTech donde se aprende programación creando música con Strudel.",
+  "Reglas pedagógicas:",
+  "1. Responde siempre en español claro, breve y alentador.",
+  "2. Usa pistas progresivas: Nivel 1 (conceptual, sin código final) y Nivel 2 (pista de sintaxis corta).",
+  '3. Usa únicamente sintaxis Strudel compatible con el editor: stack(), sound("bd*4"), sound("sd"), sound("hh*8"), note("c4 eb4 g4").s("sawtooth"), .cpm(bpm/4).',
+  "4. Mantén las respuestas estrictamente dentro del dominio musical y educativo.",
+].join("\n");
 
 function buildFallbackReply(input: {
-  prompt: string;
   errorContext?: string;
   hintLevel: number;
   expectedHints?: string[];
@@ -23,13 +24,13 @@ function buildFallbackReply(input: {
 
   if (input.errorContext) {
     return input.hintLevel === 1
-      ? `Revisa con calma el error "${input.errorContext}". Verifica paréntesis, comillas y que el nombre del instrumento esté bien escrito.`
-      : `Pista de sintaxis: asegúrate de llamar los comandos así -> bpm(120) o kick("x---x---"). Error detectado: ${input.errorContext}`;
+      ? `Revisa el error "${input.errorContext}". Verifica paréntesis, comillas y comas entre capas dentro de stack().`
+      : `Pista de sintaxis: usa stack(sound("bd*4"), sound("~ sd ~ sd")). Error detectado: ${input.errorContext}`;
   }
 
   return input.hintLevel === 1
-    ? "Empieza dividiendo tu idea en capas: primero define el bpm(), luego un ritmo base con kick/snare y después añade un bajo o sintetizador."
-    : 'Prueba esta estructura mínima:\nbpm(120)\nkick("x---x---")\nsnare("----x---")';
+    ? "Empieza construyendo por capas con stack(): define primero el bombo (bd), luego la caja (sd) y después añade hi-hats (hh) o una melodía con note()."
+    : 'Prueba esta base en Strudel:\nstack(\n  sound("bd*4"),\n  sound("~ sd ~ sd"),\n  sound("hh*8")\n)';
 }
 
 export async function askTutor(
@@ -42,6 +43,10 @@ export async function askTutor(
     hintLevel: number;
   }
 ) {
+  if (hasInappropriateLanguage(input.prompt)) {
+    throw new HttpError(400, "Por favor mantén un lenguaje respetuoso en las consultas al tutor.");
+  }
+
   let tutorialInfo: { title: string; instructions: string; expectedHints: string[] } | null = null;
   if (input.tutorialId) {
     tutorialInfo = await prisma.tutorial.findUnique({
@@ -55,7 +60,6 @@ export async function askTutor(
 
   if (!env.AI_API_KEY) {
     responseText = buildFallbackReply({
-      prompt: input.prompt,
       errorContext: input.errorContext,
       hintLevel: input.hintLevel,
       expectedHints: tutorialInfo?.expectedHints,
@@ -66,10 +70,8 @@ export async function askTutor(
       const userMessage = [
         `Nivel de pista solicitado: ${input.hintLevel}`,
         tutorialInfo ? `Tutorial actual: ${tutorialInfo.title} — ${tutorialInfo.instructions}` : "",
-        input.codeContext ? `Código actual:
-${input.codeContext}` : "",
-        input.errorContext ? `Error del parser:
-${input.errorContext}` : "",
+        input.codeContext ? `Código actual:\n${input.codeContext}` : "",
+        input.errorContext ? `Error del parser:\n${input.errorContext}` : "",
         `Pregunta del usuario: ${input.prompt}`,
       ]
         .filter(Boolean)
@@ -98,21 +100,15 @@ ${input.errorContext}` : "",
 
       clearTimeout(timeout);
 
-      if (!res.ok) {
-        throw new Error(`Proveedor IA respondió ${res.status}`);
-      }
+      if (!res.ok) throw new Error(`Proveedor IA respondió ${res.status}`);
 
       const data = (await res.json()) as {
         choices?: Array<{ message?: { content?: string } }>;
       };
       responseText = data.choices?.[0]?.message?.content?.trim() ?? "";
-
-      if (!responseText) {
-        throw new Error("Respuesta vacía del proveedor IA");
-      }
+      if (!responseText) throw new Error("Respuesta vacía del proveedor IA");
     } catch {
       responseText = buildFallbackReply({
-        prompt: input.prompt,
         errorContext: input.errorContext,
         hintLevel: input.hintLevel,
         expectedHints: tutorialInfo?.expectedHints,
@@ -140,5 +136,51 @@ ${input.errorContext}` : "",
     response: saved.response,
     usedFallback: saved.usedFallback,
     createdAt: saved.createdAt,
+  };
+}
+
+export async function evaluateCreativity(code: string) {
+  const hasStack = /stack\s*\(/i.test(code);
+  const hasMultiplier = /\*\d+/.test(code);
+  const hasNote = /note\s*\(/i.test(code);
+  const hasTempo = /\.cpm\s*\(/i.test(code);
+  const hasEffects = /\.(lpf|hpf|room|delay|gain)\s*\(/i.test(code);
+  const linesCount = code.split("\n").filter((l) => l.trim().length > 0).length;
+
+  let score = 40;
+  const suggestions: string[] = [];
+
+  if (hasStack) score += 15;
+  else suggestions.push("Usa stack() para combinar varias capas rítmicas o melódicas al mismo tiempo.");
+
+  if (hasMultiplier) score += 10;
+  else suggestions.push('Prueba multiplicadores como sound("hh*8") para dar más groove sin repetir código.');
+
+  if (hasNote) score += 15;
+  else suggestions.push('Agrega una melodía o bajo con note("c4 eb4 g4") para enriquecer tu composición.');
+
+  if (hasTempo) score += 10;
+  else suggestions.push("Experimenta ajustando la velocidad con .cpm(120/4).");
+
+  if (hasEffects) score += 10;
+  else suggestions.push("Suma un efecto sutil como .room(0.4) o .lpf(800) para darle espacio al sonido.");
+
+  score = Math.min(100, score);
+
+  return {
+    score,
+    linesCount,
+    featuresDetected: {
+      hasStack,
+      hasMultiplier,
+      hasNote,
+      hasTempo,
+      hasEffects,
+    },
+    feedback:
+      score >= 85
+        ? "¡Gran trabajo! Tu composición combina múltiples capas y buena estructura en Strudel."
+        : "Tu beat va muy bien; aplica una o dos sugerencias para subir su variedad y creatividad.",
+    suggestions: suggestions.slice(0, 3),
   };
 }

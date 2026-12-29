@@ -1,7 +1,8 @@
-﻿import { NextFunction, Request, Response } from "express";
+import { NextFunction, Request, Response } from "express";
 import { prisma } from "../../config/prisma";
 import { listMyProjects } from "../projects/projects.service";
 import {
+  getPublicUserProfile,
   getUserProfile,
   listUsersForAdmin,
   updateMyProfile,
@@ -12,6 +13,15 @@ export async function getMyProfileHandler(req: Request, res: Response, next: Nex
   try {
     const profile = await getUserProfile(req.user!.id);
     res.json({ profile });
+  } catch (err) {
+    next(err);
+  }
+}
+
+export async function getPublicProfileHandler(req: Request, res: Response, next: NextFunction) {
+  try {
+    const profile = await getPublicUserProfile(String(req.params.usernameOrId));
+    res.json(profile);
   } catch (err) {
     next(err);
   }
@@ -65,7 +75,7 @@ export async function getMyProjectsAliasHandler(req: Request, res: Response, nex
 export async function listUsersHandler(_req: Request, res: Response, next: NextFunction) {
   try {
     const users = await listUsersForAdmin();
-    res.json({ users });
+    res.json(users);
   } catch (err) {
     next(err);
   }
@@ -79,5 +89,3 @@ export async function updateUserRoleHandler(req: Request, res: Response, next: N
     next(err);
   }
 }
-
-

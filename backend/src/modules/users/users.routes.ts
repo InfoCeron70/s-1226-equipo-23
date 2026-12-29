@@ -7,6 +7,7 @@ import {
   getMyBadgesHandler,
   getMyProfileHandler,
   getMyProjectsAliasHandler,
+  getPublicProfileHandler,
   listUsersHandler,
   updateMyProfileHandler,
   updateUserRoleHandler,
@@ -17,11 +18,13 @@ const router = Router();
 
 router.get("/me/profile", requireAuth, getMyProfileHandler);
 router.patch("/me", requireAuth, validate(updateProfileSchema), updateMyProfileHandler);
-// Aliases alineados con 02 CodeVibe_Backend_Endpoints.docx
 router.get("/me/badges", requireAuth, getMyBadgesHandler);
 router.get("/me/projects", requireAuth, getMyProjectsAliasHandler);
 
-// Rutas de administración alineadas con AdminView.tsx del PR #8
+// Perfil público de usuario (Sprint 3 - BE1)
+router.get("/:usernameOrId/profile", getPublicProfileHandler);
+
+// Administración (PR #8 AdminView.tsx)
 router.get("/", requireAuth, requireRole(Role.ADMIN), listUsersHandler);
 router.patch(
   "/:id/role",

@@ -1,0 +1,598 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "CodeVibe API",
+    "version": "1.0.0",
+    "description": "API REST completa de CodeVibe (Sprints 1–4): Auth/JWT/RBAC, Proyectos, Comunidad, Comentarios, Likes, Code Jams, Ranking, Tutoriales, Gamificación, Samples y Tutor IA."
+  },
+  "servers": [
+    {
+      "url": "https://codevibe-backend-ljd2.onrender.com",
+      "description": "Producción (Render)"
+    },
+    {
+      "url": "http://localhost:4000",
+      "description": "Local"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Estado del servicio",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Estado del servicio (alias /api)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Registrar usuario",
+        "responses": {
+          "201": {
+            "description": "Usuario y JWT"
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": [
+          "Auth"
+        ],
+        "summary": "Iniciar sesión",
+        "responses": {
+          "200": {
+            "description": "Usuario y JWT"
+          }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "tags": [
+          "Auth"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Usuario autenticado",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/users/me/profile": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Perfil privado completo",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/users/me": {
+      "patch": {
+        "tags": [
+          "Users"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Actualizar perfil",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/users/me/badges": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Insignias del usuario (obtenidas y bloqueadas)",
+        "responses": {
+          "200": {
+            "description": "Array de badges"
+          }
+        }
+      }
+    },
+    "/api/users/me/projects": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Proyectos propios",
+        "responses": {
+          "200": {
+            "description": "Array de proyectos"
+          }
+        }
+      }
+    },
+    "/api/users/{usernameOrId}/profile": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "summary": "Perfil público con vitrina de badges y stats",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/community": {
+      "get": {
+        "tags": [
+          "Community"
+        ],
+        "summary": "Feed público (soporta ?search=&sort=recent|popular&limit=&offset=)",
+        "responses": {
+          "200": {
+            "description": "Array de proyectos públicos"
+          }
+        }
+      }
+    },
+    "/api/projects": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Listar proyectos públicos con filtros",
+        "responses": {
+          "200": {
+            "description": "Array"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear proyecto",
+        "responses": {
+          "201": {
+            "description": "Creado"
+          }
+        }
+      }
+    },
+    "/api/projects/mine": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Mis proyectos",
+        "responses": {
+          "200": {
+            "description": "Array"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "summary": "Detalle de proyecto",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Projects"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Actualizar proyecto (autor/admin)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Projects"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Actualizar parcialmente proyecto",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Projects"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Eliminar proyecto (autor/admin)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/visibility": {
+      "patch": {
+        "tags": [
+          "Projects"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Publicar o despublicar proyecto",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/like": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Toggle de me gusta",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/projects/{id}/comments": {
+      "get": {
+        "tags": [
+          "Comments"
+        ],
+        "summary": "Listar comentarios",
+        "responses": {
+          "200": {
+            "description": "Array"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Comments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear comentario (con filtro de moderación)",
+        "responses": {
+          "201": {
+            "description": "Creado"
+          }
+        }
+      }
+    },
+    "/api/projects/comments/{commentId}": {
+      "delete": {
+        "tags": [
+          "Comments"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Eliminar comentario (autor/admin)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/code-jams": {
+      "get": {
+        "tags": [
+          "CodeJams"
+        ],
+        "summary": "Listar Code Jams semanales",
+        "responses": {
+          "200": {
+            "description": "Array"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "CodeJams"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Crear Code Jam (admin)",
+        "responses": {
+          "201": {
+            "description": "Creado"
+          }
+        }
+      }
+    },
+    "/api/code-jams/{id}": {
+      "get": {
+        "tags": [
+          "CodeJams"
+        ],
+        "summary": "Detalle y entregas de un Code Jam",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/code-jams/{id}/submit": {
+      "post": {
+        "tags": [
+          "CodeJams"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Enviar proyecto a un Code Jam (+XP)",
+        "responses": {
+          "201": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/ranking": {
+      "get": {
+        "tags": [
+          "Ranking"
+        ],
+        "summary": "Ranking de creatividad de proyectos",
+        "responses": {
+          "200": {
+            "description": "Array"
+          }
+        }
+      }
+    },
+    "/api/ranking/creators": {
+      "get": {
+        "tags": [
+          "Ranking"
+        ],
+        "summary": "Ranking de creadores por XP",
+        "responses": {
+          "200": {
+            "description": "Array"
+          }
+        }
+      }
+    },
+    "/api/samples": {
+      "get": {
+        "tags": [
+          "Samples"
+        ],
+        "summary": "Catálogo de samples (cacheado)",
+        "responses": {
+          "200": {
+            "description": "Array"
+          }
+        }
+      }
+    },
+    "/api/tutorials": {
+      "get": {
+        "tags": [
+          "Tutorials"
+        ],
+        "summary": "Listar tutoriales en sintaxis Strudel",
+        "responses": {
+          "200": {
+            "description": "Array"
+          }
+        }
+      }
+    },
+    "/api/tutorials/{id}": {
+      "get": {
+        "tags": [
+          "Tutorials"
+        ],
+        "summary": "Detalle de tutorial (id o slug)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/tutorials/{id}/complete": {
+      "post": {
+        "tags": [
+          "Tutorials"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Completar tutorial (+XP + badges)",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/gamification/badges": {
+      "get": {
+        "tags": [
+          "Gamification"
+        ],
+        "summary": "Catálogo de badges",
+        "responses": {
+          "200": {
+            "description": "Array"
+          }
+        }
+      }
+    },
+    "/api/gamification/me": {
+      "get": {
+        "tags": [
+          "Gamification"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Mi XP, nivel y medallas",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/assistant/suggest": {
+      "post": {
+        "tags": [
+          "Assistant IA"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Tutor IA con pistas progresivas",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/assistant/evaluate": {
+      "post": {
+        "tags": [
+          "Assistant IA"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Evaluar creatividad y buenas prácticas de código Strudel",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    }
+  }
+}

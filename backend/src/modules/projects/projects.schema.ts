@@ -9,3 +9,11 @@ export const createProjectSchema = z.object({
 });
 
 export const updateProjectSchema = createProjectSchema.partial();
+
+export const toggleVisibilitySchema = z.object({
+  isPublic: z.boolean(),
+});
+
+export const createCommentSchema = z.object({
+  content: z.string().min(2, "Escribe un comentario").max(600).trim(),
+});

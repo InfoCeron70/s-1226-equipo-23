@@ -28,23 +28,25 @@ enum BadgeCriteriaType {
 }
 
 model User {
-  id           String             @id @default(uuid())
-  email        String             @unique
-  username     String             @unique
+  id           String   @id @default(uuid())
+  email        String   @unique
+  username     String   @unique
   passwordHash String
-  role         Role               @default(USER)
+  role         Role     @default(USER)
   avatarUrl    String?
   bio          String?
-  xp           Int                @default(0)
-  level        Int                @default(1)
-  createdAt    DateTime           @default(now())
-  updatedAt    DateTime           @updatedAt
+  xp           Int      @default(0)
+  level        Int      @default(1)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
-  projects          Project[]
-  tutorialProgress  TutorialProgress[]
-  badges            UserBadge[]
-  assistantMessages AssistantMessage[]
-  projectLikes      ProjectLike[]
+  projects           Project[]
+  tutorialProgress   TutorialProgress[]
+  badges             UserBadge[]
+  assistantMessages  AssistantMessage[]
+  projectLikes       ProjectLike[]
+  comments           Comment[]
+  codeJamSubmissions CodeJamSubmission[]
 
   @@index([role])
   @@index([xp])
@@ -57,22 +59,88 @@ model Project {
   code        String
   bpm         Int      @default(120)
   isPublic    Boolean  @default(false)
-  // authorId requerido por el contrato del PR #8 del frontend
   authorId    String
   author      User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-  likes       ProjectLike[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  likes              ProjectLike[]
+  comments           Comment[]
+  codeJamSubmissions CodeJamSubmission[]
 
   @@index([authorId])
   @@index([isPublic, createdAt])
+}
+
+model ProjectLike {
+  id        String   @id @default(uuid())
+  userId    String
+  projectId String
+  createdAt DateTime @default(now())
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, projectId])
+  @@index([projectId])
+}
+
+model Comment {
+  id        String   @id @default(uuid())
+  content   String
+  authorId  String
+  projectId String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  author  User    @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, createdAt])
+  @@index([authorId])
+}
+
+model CodeJam {
+  id           String   @id @default(uuid())
+  slug         String   @unique
+  title        String
+  theme        String
+  description  String
+  templateCode String
+  xpReward     Int      @default(120)
+  startsAt     DateTime
+  endsAt       DateTime
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  submissions CodeJamSubmission[]
+
+  @@index([isActive, endsAt])
+}
+
+model CodeJamSubmission {
+  id        String   @id @default(uuid())
+  codeJamId String
+  projectId String
+  userId    String
+  note      String?
+  createdAt DateTime @default(now())
+
+  codeJam CodeJam @relation(fields: [codeJamId], references: [id], onDelete: Cascade)
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([codeJamId, userId])
+  @@index([codeJamId, createdAt])
+  @@index([projectId])
 }
 
 model Sample {
   id         String   @id @default(uuid())
   name       String
   slug       String   @unique
-  category   String   // 'drums' | 'bass' | 'synth' | 'fx'
+  category   String
   audioUrl   String
   durationMs Int?
   bpm        Int?
@@ -85,20 +153,20 @@ model Sample {
 }
 
 model Tutorial {
-  id            String             @id @default(uuid())
-  slug          String             @unique
+  id            String   @id @default(uuid())
+  slug          String   @unique
   title         String
   description   String
-  difficulty    String             // 'beginner' | 'intermediate' | 'advanced'
-  category      String             // 'rhythm' | 'melody' | 'loops' | 'bpm'
+  difficulty    String
+  category      String
   order         Int
   starterCode   String
   instructions  String
   expectedHints String[]
-  xpReward      Int                @default(50)
-  isPublished   Boolean            @default(true)
-  createdAt     DateTime           @default(now())
-  updatedAt     DateTime           @updatedAt
+  xpReward      Int      @default(50)
+  isPublished   Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   progress          TutorialProgress[]
   assistantMessages AssistantMessage[]
@@ -155,7 +223,7 @@ model AssistantMessage {
   id           String   @id @default(uuid())
   userId       String
   tutorialId   String?
-  hintLevel    Int      @default(1) // 1 = conceptual, 2 = sintaxis
+  hintLevel    Int      @default(1)
   codeContext  String?
   errorContext String?
   prompt       String
@@ -167,17 +235,4 @@ model AssistantMessage {
   tutorial Tutorial? @relation(fields: [tutorialId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt])
-}
-
-model ProjectLike {
-  id        String   @id @default(uuid())
-  userId    String
-  projectId String
-  createdAt DateTime @default(now())
-
-  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
-
-  @@unique([userId, projectId])
-  @@index([projectId])
 }

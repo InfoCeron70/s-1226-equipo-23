@@ -4,8 +4,8 @@ import { requireAuth } from "../../middlewares/auth.middleware";
 import { requireRole } from "../../middlewares/role.middleware";
 import { assistantLimiter } from "../../middlewares/rateLimit.middleware";
 import { validate } from "../../middlewares/validate.middleware";
-import { askTutorHandler } from "./assistant.controller";
-import { askTutorSchema } from "./assistant.schema";
+import { askTutorHandler, evaluateCodeHandler } from "./assistant.controller";
+import { askTutorSchema, evaluateCodeSchema } from "./assistant.schema";
 
 const router = Router();
 
@@ -18,7 +18,6 @@ router.post(
   askTutorHandler
 );
 
-// Alias alineado con 02 CodeVibe_Backend_Endpoints.docx
 router.post(
   "/suggest",
   requireAuth,
@@ -26,6 +25,16 @@ router.post(
   assistantLimiter,
   validate(askTutorSchema),
   askTutorHandler
+);
+
+// Evaluación de creatividad y buenas prácticas (Sprint 3 - IA)
+router.post(
+  "/evaluate",
+  requireAuth,
+  requireRole(Role.USER, Role.ADMIN),
+  assistantLimiter,
+  validate(evaluateCodeSchema),
+  evaluateCodeHandler
 );
 
 export default router;
