@@ -5,6 +5,10 @@ import {
 } from '../data/mockData';
 import type { Project, Tutorial, User, UserRole } from '../types';
 import { ApiError, apiClient } from './apiClient';
+import {
+  evaluateCodeLocally,
+  suggestCodeLocally,
+} from './assistantFallback';
 
 const MOCK_DELAY_MS = 80;
 const MOCK_ROLE_STORAGE_KEY = 'cv_mock_role';
@@ -112,6 +116,56 @@ export interface RankingEntry {
   likesCount?: number;
   projectsCount?: number;
   rank?: number;
+}
+
+export interface AssistantSuggestPayload {
+  code: string;
+  prompt: string;
+  bpm?: number;
+}
+
+export interface AssistantSuggestResponse {
+  explanation: string;
+  suggestedCode?: string;
+  recommendedBpm?: number;
+  presetTitle?: string;
+  source?: 'api' | 'mock';
+}
+
+export interface AssistantEvaluatePayload {
+  code: string;
+  bpm?: number;
+}
+
+export interface AssistantEvaluateResponse {
+  score: number;
+  summary: string;
+  strengths: string[];
+  suggestions: string[];
+  source?: 'api' | 'mock';
+}
+
+interface RawAssistantSuggestResponse {
+  explanation?: string;
+  message?: string;
+  reply?: string;
+  suggestedCode?: string;
+  code?: string;
+  recommendedBpm?: number;
+  bpm?: number;
+  presetTitle?: string;
+  title?: string;
+}
+
+interface RawAssistantEvaluateResponse {
+  score?: number;
+  rating?: number;
+  summary?: string;
+  feedback?: string;
+  message?: string;
+  strengths?: unknown;
+  suggestions?: unknown;
+  tips?: unknown;
 }
 
 // ==========================================
@@ -415,6 +469,103 @@ export async function getCreatorsRanking(): Promise<RankingEntry[]> {
   return apiClient.get<RankingEntry[]>('/ranking/creators');
 }
 
+// ==========================================
+// Asistente IA
+// ==========================================
+
+export async function suggestCode(
+  payload: AssistantSuggestPayload,
+): Promise<AssistantSuggestResponse> {
+  if (isUsingMocks()) {
+    const localReply = suggestCodeLocally(
+      payload.prompt,
+      payload.code,
+      payload.bpm ?? 120,
+    );
+    return resolveMock({
+      ...localReply,
+      source: 'mock',
+    });
+  }
+
+  const raw = await apiClient.post<RawAssistantSuggestResponse>(
+    '/assistant/suggest',
+    payload,
+  );
+
+  const explanation =
+    raw.explanation ??
+    raw.message ??
+    raw.reply ??
+    'Sugerencia generada por el asistente IA.';
+  const suggestedCode = raw.suggestedCode ?? raw.code;
+  const rawBpm = raw.recommendedBpm ?? raw.bpm;
+
+  return {
+    explanation,
+    suggestedCode:
+      typeof suggestedCode === 'string' && suggestedCode.trim().length > 0
+        ? suggestedCode
+        : undefined,
+    recommendedBpm:
+      typeof rawBpm === 'number' && Number.isFinite(rawBpm) ? rawBpm : undefined,
+    presetTitle: raw.presetTitle ?? raw.title,
+    source: 'api',
+  };
+}
+
+export async function evaluateCode(
+  payload: AssistantEvaluatePayload,
+): Promise<AssistantEvaluateResponse> {
+  if (isUsingMocks()) {
+    const localEvaluation = evaluateCodeLocally(
+      payload.code,
+      payload.bpm ?? 120,
+    );
+    return resolveMock({
+      ...localEvaluation,
+      source: 'mock',
+    });
+  }
+
+  const raw = await apiClient.post<RawAssistantEvaluateResponse>(
+    '/assistant/evaluate',
+    payload,
+  );
+
+  const numericScore =
+    typeof raw.score === 'number'
+      ? raw.score
+      : typeof raw.rating === 'number'
+        ? raw.rating
+        : 75;
+
+  const strengths = Array.isArray(raw.strengths)
+    ? raw.strengths.filter((item): item is string => typeof item === 'string')
+    : [];
+
+  const rawSuggestions = Array.isArray(raw.suggestions)
+    ? raw.suggestions
+    : Array.isArray(raw.tips)
+      ? raw.tips
+      : [];
+  const suggestions = rawSuggestions.filter(
+    (item): item is string => typeof item === 'string',
+  );
+
+  return {
+    score: Math.min(100, Math.max(0, Math.round(numericScore))),
+    summary:
+      raw.summary ??
+      raw.feedback ??
+      raw.message ??
+      'Evaluación completada por el asistente IA.',
+    strengths,
+    suggestions,
+    source: 'api',
+  };
+}
+
 export const codevibeApi = {
   getCurrentUser,
   getTutorials,
@@ -434,4 +585,6 @@ export const codevibeApi = {
   submitToCodeJam,
   getRanking,
   getCreatorsRanking,
+  suggestCode,
+  evaluateCode,
 };
