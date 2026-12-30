@@ -60,6 +60,10 @@ function cloneUser(user: User): User {
   };
 }
 
+// ==========================================
+// Tipos e Interfaces
+// ==========================================
+
 export interface CreateProjectPayload {
   title: string;
   code: string;
@@ -74,13 +78,57 @@ export interface UpdateProjectPayload {
   bpm: number;
 }
 
+export interface CommunityQueryParams {
+  search?: string;
+  sort?: 'popular' | 'recent';
+  limit?: number;
+  offset?: number;
+}
+
+export interface ProjectComment {
+  id: string;
+  projectId: string;
+  authorId: string;
+  authorName: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface CodeJam {
+  id: string;
+  title: string;
+  description: string;
+  theme?: string;
+  status?: 'active' | 'upcoming' | 'finished';
+  endsAt?: string;
+  participantsCount?: number;
+}
+
+export interface RankingEntry {
+  userId: string;
+  username: string;
+  xp?: number;
+  level?: number;
+  likesCount?: number;
+  projectsCount?: number;
+  rank?: number;
+}
+
+// ==========================================
+// Auth / Usuario
+// ==========================================
+
 export async function getCurrentUser(): Promise<User> {
   if (isUsingMocks()) {
     return resolveMock(cloneUser(MOCK_USERS_BY_ROLE[activeMockRole]));
   }
 
-  return apiClient.get<User>('/users/me');
+  return apiClient.get<User>('/auth/me');
 }
+
+// ==========================================
+// Tutoriales
+// ==========================================
 
 export async function getTutorials(): Promise<Tutorial[]> {
   if (isUsingMocks()) {
@@ -89,6 +137,10 @@ export async function getTutorials(): Promise<Tutorial[]> {
 
   return apiClient.get<Tutorial[]>('/tutorials');
 }
+
+// ==========================================
+// Proyectos (Snippets / Tracks)
+// ==========================================
 
 export async function getProjects(): Promise<Project[]> {
   if (isUsingMocks()) {
@@ -101,6 +153,32 @@ export async function getProjects(): Promise<Project[]> {
   }
 
   return apiClient.get<Project[]>('/projects');
+}
+
+export async function getMyProjects(): Promise<Project[]> {
+  if (isUsingMocks()) {
+    const current = MOCK_USERS_BY_ROLE[activeMockRole];
+    return resolveMock(
+      mockProjectStore.filter((project) => project.authorId === current.id),
+    );
+  }
+
+  return apiClient.get<Project[]>('/projects/mine');
+}
+
+export async function getProjectById(projectId: string): Promise<Project> {
+  if (isUsingMocks()) {
+    const found = mockProjectStore.find((item) => item.id === projectId);
+    if (!found) {
+      throw new ApiError(404, `Proyecto "${projectId}" no encontrado.`);
+    }
+    return resolveMock({
+      ...found,
+      likes: found.likes + (mockLikedProjectIds.has(projectId) ? 1 : 0),
+    });
+  }
+
+  return apiClient.get<Project>(`/projects/${encodeURIComponent(projectId)}`);
 }
 
 export async function createProject(
@@ -197,12 +275,163 @@ export async function toggleProjectLike(
   );
 }
 
+// ==========================================
+// Comunidad / Social / Code Jams / Ranking
+// ==========================================
+
+export async function getCommunityProjects(
+  params: CommunityQueryParams = {},
+): Promise<Project[]> {
+  if (isUsingMocks()) {
+    let items = mockProjectStore.map((project) => ({
+      ...project,
+      likes: project.likes + (mockLikedProjectIds.has(project.id) ? 1 : 0),
+    }));
+
+    if (params.search?.trim()) {
+      const q = params.search.trim().toLowerCase();
+      items = items.filter(
+        (p) =>
+          p.title.toLowerCase().includes(q) ||
+          p.authorName.toLowerCase().includes(q),
+      );
+    }
+
+    if (params.sort === 'popular') {
+      items.sort((a, b) => b.likes - a.likes);
+    } else {
+      items.sort(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      );
+    }
+
+    const offset = params.offset ?? 0;
+    const limit = params.limit ?? items.length;
+    return resolveMock(items.slice(offset, offset + limit));
+  }
+
+  const query = new URLSearchParams();
+  if (params.search) query.set('search', params.search);
+  if (params.sort) query.set('sort', params.sort);
+  if (typeof params.limit === 'number') query.set('limit', String(params.limit));
+  if (typeof params.offset === 'number') {
+    query.set('offset', String(params.offset));
+  }
+
+  const qs = query.toString();
+  return apiClient.get<Project[]>(`/community${qs ? `?${qs}` : ''}`);
+}
+
+export async function getProjectComments(
+  projectId: string,
+): Promise<ProjectComment[]> {
+  if (isUsingMocks()) {
+    return resolveMock([]);
+  }
+
+  return apiClient.get<ProjectComment[]>(
+    `/projects/${encodeURIComponent(projectId)}/comments`,
+  );
+}
+
+export async function createProjectComment(
+  projectId: string,
+  content: string,
+): Promise<ProjectComment> {
+  if (isUsingMocks()) {
+    const user = MOCK_USERS_BY_ROLE[activeMockRole];
+    return resolveMock({
+      id: `comment-${Date.now()}`,
+      projectId,
+      authorId: user.id,
+      authorName: user.name,
+      content: content.trim(),
+      createdAt: new Date().toISOString(),
+    });
+  }
+
+  return apiClient.post<ProjectComment>(
+    `/projects/${encodeURIComponent(projectId)}/comments`,
+    { content },
+  );
+}
+
+export async function deleteProjectComment(commentId: string): Promise<void> {
+  if (isUsingMocks()) {
+    return resolveMock(undefined);
+  }
+
+  return apiClient.delete<void>(
+    `/projects/comments/${encodeURIComponent(commentId)}`,
+  );
+}
+
+export async function getCodeJams(): Promise<CodeJam[]> {
+  if (isUsingMocks()) {
+    return resolveMock([]);
+  }
+
+  return apiClient.get<CodeJam[]>('/code-jams');
+}
+
+export async function getCodeJamById(codeJamId: string): Promise<CodeJam> {
+  if (isUsingMocks()) {
+    throw new ApiError(404, `Code Jam "${codeJamId}" no encontrado.`);
+  }
+
+  return apiClient.get<CodeJam>(
+    `/code-jams/${encodeURIComponent(codeJamId)}`,
+  );
+}
+
+export async function submitToCodeJam(
+  codeJamId: string,
+  payload: { projectId: string },
+): Promise<unknown> {
+  if (isUsingMocks()) {
+    return resolveMock({ ok: true });
+  }
+
+  return apiClient.post(
+    `/code-jams/${encodeURIComponent(codeJamId)}/submit`,
+    payload,
+  );
+}
+
+export async function getRanking(): Promise<RankingEntry[]> {
+  if (isUsingMocks()) {
+    return resolveMock([]);
+  }
+
+  return apiClient.get<RankingEntry[]>('/ranking');
+}
+
+export async function getCreatorsRanking(): Promise<RankingEntry[]> {
+  if (isUsingMocks()) {
+    return resolveMock([]);
+  }
+
+  return apiClient.get<RankingEntry[]>('/ranking/creators');
+}
+
 export const codevibeApi = {
   getCurrentUser,
   getTutorials,
   getProjects,
+  getMyProjects,
+  getProjectById,
   createProject,
   updateProject,
   deleteProject,
   toggleProjectLike,
+  getCommunityProjects,
+  getProjectComments,
+  createProjectComment,
+  deleteProjectComment,
+  getCodeJams,
+  getCodeJamById,
+  submitToCodeJam,
+  getRanking,
+  getCreatorsRanking,
 };
