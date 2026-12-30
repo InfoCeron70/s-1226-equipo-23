@@ -5,6 +5,7 @@ import {
   Check,
   Gauge,
   Heart,
+  Loader2,
   MessageSquare,
   Pencil,
   Search,
@@ -55,6 +56,7 @@ export function CommunityView() {
   );
   const [pendingLikes, setPendingLikes] = useState<Record<string, boolean>>({});
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionSuccess, setActionSuccess] = useState<string | null>(null);
 
   // --- Estado: Edición inline ---
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -76,6 +78,13 @@ export function CommunityView() {
   // --- Estado: Code Jams ---
   const [codeJams, setCodeJams] = useState<CodeJam[]>([]);
   const [isLoadingJams, setIsLoadingJams] = useState(false);
+  const [selectedJam, setSelectedJam] = useState<CodeJam | null>(null);
+  const [myProjects, setMyProjects] = useState<Project[]>([]);
+  const [isLoadingMyProjects, setIsLoadingMyProjects] = useState(false);
+  const [myProjectsError, setMyProjectsError] = useState<string | null>(null);
+  const [selectedProjectId, setSelectedProjectId] = useState('');
+  const [isSubmittingJam, setIsSubmittingJam] = useState(false);
+  const [jamSubmitError, setJamSubmitError] = useState<string | null>(null);
 
   // --- Estado: Ranking ---
   const [ranking, setRanking] = useState<RankingEntry[]>([]);
@@ -156,6 +165,97 @@ export function CommunityView() {
       isCancelled = true;
     };
   }, [activeTab]);
+
+  useEffect(() => {
+    if (!selectedJam) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSubmittingJam) {
+        setSelectedJam(null);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedJam, isSubmittingJam]);
+
+  const handleOpenJamModal = async (jam: CodeJam) => {
+    setActionError(null);
+    setActionSuccess(null);
+
+    if (!allowLike) {
+      setActionError('Inicia sesión para participar en un Code Jam.');
+      return;
+    }
+
+    setSelectedJam(jam);
+    setMyProjects([]);
+    setSelectedProjectId('');
+    setMyProjectsError(null);
+    setJamSubmitError(null);
+    setIsLoadingMyProjects(true);
+
+    try {
+      const ownedProjects = await codevibeApi.getMyProjects();
+      setMyProjects(ownedProjects);
+      if (ownedProjects.length > 0) {
+        setSelectedProjectId(ownedProjects[0].id);
+      }
+    } catch (err) {
+      setMyProjectsError(
+        err instanceof Error
+          ? err.message
+          : 'No pudimos cargar tus proyectos.',
+      );
+    } finally {
+      setIsLoadingMyProjects(false);
+    }
+  };
+
+  const handleCloseJamModal = () => {
+    if (isSubmittingJam) return;
+    setSelectedJam(null);
+    setMyProjectsError(null);
+    setJamSubmitError(null);
+  };
+
+  const handleSubmitToJam = async () => {
+    if (!selectedJam || !selectedProjectId || isSubmittingJam) return;
+
+    setIsSubmittingJam(true);
+    setJamSubmitError(null);
+
+    try {
+      await codevibeApi.submitToCodeJam(selectedJam.id, {
+        projectId: selectedProjectId,
+      });
+      const submittedProject = myProjects.find(
+        (item) => item.id === selectedProjectId,
+      );
+      setActionSuccess(
+        submittedProject
+          ? `Track "${submittedProject.title}" enviado a "${selectedJam.title}".`
+          : `Track enviado correctamente a "${selectedJam.title}".`,
+      );
+      setCodeJams((prev) =>
+        prev.map((item) =>
+          item.id === selectedJam.id &&
+          typeof item.participantsCount === 'number'
+            ? { ...item, participantsCount: item.participantsCount + 1 }
+            : item,
+        ),
+      );
+      setSelectedJam(null);
+    } catch (err) {
+      setJamSubmitError(
+        err instanceof Error
+          ? err.message
+          : 'No se pudo enviar tu track al Code Jam.',
+      );
+    } finally {
+      setIsSubmittingJam(false);
+    }
+  };
 
   const handleLoadInStudio = (code: string, bpm: number) => {
     setCode(code);
@@ -338,6 +438,26 @@ export function CommunityView() {
             type="button"
             onClick={() => setActionError(null)}
             className="text-rose-300 hover:text-rose-100 cursor-pointer"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {actionSuccess && (
+        <div
+          role="status"
+          className="flex items-center justify-between rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-2.5 text-sm text-emerald-200"
+        >
+          <span className="inline-flex items-center gap-2">
+            <Check className="h-4 w-4 shrink-0 text-emerald-400" />
+            <span>{actionSuccess}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setActionSuccess(null)}
+            aria-label="Cerrar mensaje de confirmación"
+            className="text-emerald-300 hover:text-emerald-100 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -667,6 +787,19 @@ export function CommunityView() {
                     <span>{jam.participantsCount} participantes</span>
                   )}
                 </div>
+
+                {jam.status !== 'finished' && (
+                  <div className="pt-2">
+                    <button
+                      type="button"
+                      onClick={() => void handleOpenJamModal(jam)}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-500/45 bg-emerald-500/10 px-4 py-2 text-xs font-semibold text-emerald-300 transition-all hover:border-emerald-400/70 hover:bg-emerald-500/20 hover:shadow-[0_0_14px_rgb(16_185_129_/_0.2)] sm:text-sm cursor-pointer"
+                    >
+                      <Zap className="h-4 w-4" />
+                      <span>Participar / Enviar Track</span>
+                    </button>
+                  </div>
+                )}
               </article>
             ))
           )}
@@ -741,6 +874,147 @@ export function CommunityView() {
               </div>
             </>
           )}
+        </div>
+      )}
+
+      {/* ---------------- MODAL: ENVIAR TRACK A CODE JAM ---------------- */}
+      {selectedJam && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="jam-submit-modal-title"
+            className="w-full max-w-md rounded-2xl border border-zinc-800 bg-zinc-900 p-6 shadow-2xl shadow-black/70"
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-zinc-800 pb-4">
+              <div>
+                <p className="text-xs font-semibold tracking-wider text-emerald-400 uppercase">
+                  Participar en Code Jam
+                </p>
+                <h2
+                  id="jam-submit-modal-title"
+                  className="mt-0.5 text-lg font-bold text-zinc-100"
+                >
+                  {selectedJam.title}
+                </h2>
+                {selectedJam.theme && (
+                  <p className="mt-0.5 text-xs text-zinc-400">
+                    Tema: {selectedJam.theme}
+                  </p>
+                )}
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCloseJamModal}
+                disabled={isSubmittingJam}
+                aria-label="Cerrar modal"
+                className="rounded-lg border border-zinc-800 bg-zinc-950 p-1.5 text-zinc-400 transition-colors hover:border-zinc-700 hover:text-zinc-100 disabled:opacity-50 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              {isLoadingMyProjects ? (
+                <div className="flex items-center justify-center gap-2.5 py-6 text-sm text-zinc-300">
+                  <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+                  <span>Cargando tus proyectos...</span>
+                </div>
+              ) : myProjectsError ? (
+                <div className="space-y-3 rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-sm text-rose-200">
+                  <p>{myProjectsError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenJamModal(selectedJam)}
+                    className="rounded-lg border border-rose-400/50 bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-rose-100 hover:bg-rose-500/30 cursor-pointer"
+                  >
+                    Reintentar
+                  </button>
+                </div>
+              ) : myProjects.length === 0 ? (
+                <div className="space-y-4 rounded-xl border border-zinc-800 bg-zinc-950/80 p-4 text-center">
+                  <p className="text-sm text-zinc-300">
+                    Aún no tienes proyectos guardados. Crea y guarda un track en
+                    el Estudio para enviarlo a este Code Jam.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedJam(null);
+                      navigate('/studio');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/25 cursor-pointer"
+                  >
+                    <span>Ir al Estudio</span>
+                    <ArrowUpRight className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-2">
+                    <label
+                      htmlFor="jam-project-select"
+                      className="block text-sm font-medium text-zinc-200"
+                    >
+                      Elige el proyecto que deseas enviar
+                    </label>
+                    <select
+                      id="jam-project-select"
+                      value={selectedProjectId}
+                      onChange={(e) => setSelectedProjectId(e.target.value)}
+                      disabled={isSubmittingJam}
+                      className="w-full rounded-xl border border-zinc-700 bg-zinc-950 px-3.5 py-2.5 text-sm text-zinc-100 outline-none focus:border-emerald-500 disabled:opacity-60"
+                    >
+                      {myProjects.map((project) => (
+                        <option key={project.id} value={project.id}>
+                          {project.title} ({project.bpm} BPM)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {jamSubmitError && (
+                    <div
+                      role="alert"
+                      className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200"
+                    >
+                      {jamSubmitError}
+                    </div>
+                  )}
+
+                  <div className="flex items-center justify-end gap-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={handleCloseJamModal}
+                      disabled={isSubmittingJam}
+                      className="rounded-lg border border-zinc-700 bg-zinc-950 px-4 py-2 text-xs font-medium text-zinc-300 hover:text-zinc-100 disabled:opacity-50 sm:text-sm cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSubmittingJam || !selectedProjectId}
+                      onClick={() => void handleSubmitToJam()}
+                      className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/50 bg-emerald-500/20 px-4 py-2 text-xs font-semibold text-emerald-300 transition-colors hover:bg-emerald-500/30 disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm cursor-pointer"
+                    >
+                      {isSubmittingJam ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Enviando...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Send className="h-4 w-4" />
+                          <span>Enviar Track</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </section>
