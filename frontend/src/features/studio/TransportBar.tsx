@@ -37,6 +37,7 @@ export function TransportBar({
   const bpm = useAppStore((state) => state.bpm);
   const setBpm = useAppStore((state) => state.setBpm);
   const currentUser = useAppStore((state) => state.currentUser);
+  const openAuthModal = useAppStore((state) => state.openAuthModal);
 
   const [bpmDraft, setBpmDraft] = useState(String(bpm));
   const [isEditingBpm, setIsEditingBpm] = useState(false);
@@ -129,6 +130,7 @@ export function TransportBar({
       'ℹ Modo Invitado: inicia sesión como Creador o Admin para guardar tu proyecto.',
       'info',
     );
+    openAuthModal('login');
   };
 
   const handleSaveProject = async (event: FormEvent<HTMLFormElement>) => {

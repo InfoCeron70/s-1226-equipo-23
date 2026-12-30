@@ -1,10 +1,17 @@
 import {
   MOCK_USERS_BY_ROLE,
+  mockAdminUser,
   mockProjects,
   mockTutorials,
+  mockUser,
 } from '../data/mockData';
 import type { Project, Tutorial, User, UserRole } from '../types';
-import { ApiError, apiClient } from './apiClient';
+import {
+  ApiError,
+  apiClient,
+  clearAuthToken,
+  setAuthToken,
+} from './apiClient';
 import {
   evaluateCodeLocally,
   suggestCodeLocally,
@@ -67,6 +74,67 @@ function cloneUser(user: User): User {
 // ==========================================
 // Tipos e Interfaces
 // ==========================================
+
+export interface LoginPayload {
+  email: string;
+  password: string;
+}
+
+export interface RegisterPayload {
+  name: string;
+  email: string;
+  password: string;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: User;
+}
+
+interface RawUserShape {
+  id?: string;
+  _id?: string;
+  name?: string;
+  username?: string;
+  avatarUrl?: string;
+  avatar?: string;
+  role?: string;
+  level?: number;
+  xp?: number;
+  maxXp?: number;
+  badges?: User['badges'];
+}
+
+interface RawAuthResponse {
+  token?: string;
+  accessToken?: string;
+  access_token?: string;
+  user?: RawUserShape;
+  data?: {
+    token?: string;
+    accessToken?: string;
+    user?: RawUserShape;
+  };
+}
+
+function normalizeUser(raw: RawUserShape): User {
+  const roleValue = raw.role;
+  const role: UserRole =
+    roleValue === 'admin' || roleValue === 'user' || roleValue === 'guest'
+      ? roleValue
+      : 'user';
+
+  return {
+    id: String(raw.id ?? raw._id ?? 'usr-api'),
+    name: raw.name ?? raw.username ?? 'Creador',
+    avatarUrl: raw.avatarUrl ?? raw.avatar ?? '',
+    role,
+    level: typeof raw.level === 'number' ? raw.level : 1,
+    xp: typeof raw.xp === 'number' ? raw.xp : 0,
+    maxXp: typeof raw.maxXp === 'number' && raw.maxXp > 0 ? raw.maxXp : 1000,
+    badges: Array.isArray(raw.badges) ? raw.badges : [],
+  };
+}
 
 export interface CreateProjectPayload {
   title: string;
@@ -177,7 +245,118 @@ export async function getCurrentUser(): Promise<User> {
     return resolveMock(cloneUser(MOCK_USERS_BY_ROLE[activeMockRole]));
   }
 
-  return apiClient.get<User>('/auth/me');
+  const raw = await apiClient.get<RawUserShape | { user: RawUserShape }>(
+    '/auth/me',
+  );
+  const rawUser =
+    raw && typeof raw === 'object' && 'user' in raw && raw.user
+      ? raw.user
+      : (raw as RawUserShape);
+  return normalizeUser(rawUser);
+}
+
+export async function login(payload: LoginPayload): Promise<AuthResponse> {
+  if (isUsingMocks()) {
+    const email = payload.email.trim().toLowerCase();
+    if (!email || !payload.password) {
+      throw new ApiError(400, 'Ingresa tu correo electrónico y contraseña.');
+    }
+
+    const baseUser = email.includes('admin') ? mockAdminUser : mockUser;
+    setMockCurrentUserRole(baseUser.role);
+    const token = `mock-jwt-${baseUser.role}`;
+    setAuthToken(token);
+    return resolveMock({
+      token,
+      user: cloneUser(baseUser),
+    });
+  }
+
+  const raw = await apiClient.post<RawAuthResponse>('/auth/login', {
+    email: payload.email.trim(),
+    password: payload.password,
+  });
+
+  const token =
+    raw.token ??
+    raw.accessToken ??
+    raw.access_token ??
+    raw.data?.token ??
+    raw.data?.accessToken;
+
+  if (!token || typeof token !== 'string') {
+    throw new ApiError(
+      500,
+      'El servidor no devolvió un token de autenticación válido.',
+    );
+  }
+
+  setAuthToken(token);
+
+  const rawUser = raw.user ?? raw.data?.user;
+  const user = rawUser ? normalizeUser(rawUser) : await getCurrentUser();
+  return { token, user };
+}
+
+export async function register(
+  payload: RegisterPayload,
+): Promise<AuthResponse> {
+  if (isUsingMocks()) {
+    const name = payload.name.trim();
+    const email = payload.email.trim().toLowerCase();
+    if (!name || !email || payload.password.length < 6) {
+      throw new ApiError(
+        400,
+        'Completa nombre, correo válido y contraseña de al menos 6 caracteres.',
+      );
+    }
+
+    const createdUser: User = {
+      ...cloneUser(mockUser),
+      name,
+      role: 'user',
+    };
+    setMockCurrentUserRole('user');
+    const token = 'mock-jwt-user';
+    setAuthToken(token);
+    return resolveMock({
+      token,
+      user: createdUser,
+    });
+  }
+
+  const raw = await apiClient.post<RawAuthResponse>('/auth/register', {
+    name: payload.name.trim(),
+    email: payload.email.trim(),
+    password: payload.password,
+  });
+
+  const token =
+    raw.token ??
+    raw.accessToken ??
+    raw.access_token ??
+    raw.data?.token ??
+    raw.data?.accessToken;
+
+  if (!token || typeof token !== 'string') {
+    throw new ApiError(
+      500,
+      'El servidor no devolvió un token de autenticación válido.',
+    );
+  }
+
+  setAuthToken(token);
+
+  const rawUser = raw.user ?? raw.data?.user;
+  const user = rawUser ? normalizeUser(rawUser) : await getCurrentUser();
+  return { token, user };
+}
+
+export function logout(): void {
+  clearAuthToken();
+  if (isUsingMocks()) {
+    setMockCurrentUserRole('guest');
+  }
 }
 
 // ==========================================
@@ -568,6 +747,9 @@ export async function evaluateCode(
 
 export const codevibeApi = {
   getCurrentUser,
+  login,
+  register,
+  logout,
   getTutorials,
   getProjects,
   getMyProjects,

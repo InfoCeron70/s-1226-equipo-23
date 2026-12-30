@@ -40,6 +40,7 @@ export function CommunityView() {
   const setCode = useAppStore((state) => state.setCode);
   const setBpm = useAppStore((state) => state.setBpm);
   const currentUser = useAppStore((state) => state.currentUser);
+  const openAuthModal = useAppStore((state) => state.openAuthModal);
   const navigate = useNavigate();
 
   const [activeTab, setActiveTab] = useState<CommunityTab>('tracks');
@@ -432,15 +433,27 @@ export function CommunityView() {
       </header>
 
       {actionError && (
-        <div className="flex items-center justify-between rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-200">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-2.5 text-sm text-rose-200">
           <span>{actionError}</span>
-          <button
-            type="button"
-            onClick={() => setActionError(null)}
-            className="text-rose-300 hover:text-rose-100 cursor-pointer"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            {!allowLike && (
+              <button
+                type="button"
+                onClick={() => openAuthModal('login')}
+                className="rounded-lg border border-cyan-400/45 bg-cyan-400/15 px-2.5 py-1 text-xs font-semibold text-cyan-200 hover:bg-cyan-400/25 cursor-pointer"
+              >
+                Iniciar sesión
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              aria-label="Cerrar aviso"
+              className="text-rose-300 hover:text-rose-100 cursor-pointer"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </div>
       )}
 

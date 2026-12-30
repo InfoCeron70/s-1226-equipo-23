@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowLeft, Lock, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, Lock, LogIn, ShieldAlert } from 'lucide-react';
 import { Link, Navigate, Outlet } from 'react-router-dom';
 import { isUsingMocks } from '../services';
 import { useAppStore } from '../store/useAppStore';
@@ -25,6 +25,7 @@ export function ProtectedRoute({
   const currentUser = useAppStore((state) => state.currentUser);
   const isAuthReady = useAppStore((state) => state.isAuthReady);
   const setMockRole = useAppStore((state) => state.setMockRole);
+  const openAuthModal = useAppStore((state) => state.openAuthModal);
 
   if (!isAuthReady) {
     return <LoadingState message="Verificando permisos de acceso..." />;
@@ -82,11 +83,22 @@ export function ProtectedRoute({
           <span>Volver al Estudio</span>
         </Link>
 
+        {!authenticated && (
+          <button
+            type="button"
+            onClick={() => openAuthModal('login')}
+            className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/45 bg-cyan-400/15 px-4 py-2 text-sm font-semibold text-cyan-200 transition-colors hover:border-cyan-400/75 hover:bg-cyan-400/25 cursor-pointer"
+          >
+            <LogIn className="h-4 w-4" />
+            <span>Iniciar sesión</span>
+          </button>
+        )}
+
         {mocksEnabled && (!allowedRoles || allowedRoles.includes('user')) && (
           <button
             type="button"
             onClick={() => setMockRole('user')}
-            className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/45 bg-cyan-400/10 px-4 py-2 text-sm font-semibold text-cyan-300 transition-colors hover:border-cyan-400/75 hover:bg-cyan-400/20 cursor-pointer"
+            className="inline-flex items-center gap-2 rounded-lg border border-cyan-400/35 bg-cyan-400/10 px-4 py-2 text-sm font-semibold text-cyan-300 transition-colors hover:border-cyan-400/75 hover:bg-cyan-400/20 cursor-pointer"
           >
             <span>Probar como Creador</span>
           </button>

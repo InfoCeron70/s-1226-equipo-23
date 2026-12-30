@@ -8,7 +8,13 @@ import { CommunityView } from './features/community';
 import { ProfileView } from './features/profile';
 import { StudioView } from './features/studio';
 import { TutorialsView } from './features/tutorials';
-import { codevibeApi, getAuthToken, isUsingMocks } from './services';
+import {
+  ApiError,
+  clearAuthToken,
+  codevibeApi,
+  getAuthToken,
+  isUsingMocks,
+} from './services';
 import { useAppStore } from './store/useAppStore';
 
 export function App() {
@@ -29,8 +35,14 @@ export function App() {
           setCurrentUser(user);
           setAuthReady(true);
         }
-      } catch {
+      } catch (error) {
         if (!isCancelled) {
+          if (
+            error instanceof ApiError &&
+            (error.status === 401 || error.status === 403)
+          ) {
+            clearAuthToken();
+          }
           setCurrentUser({ ...mockGuestUser, badges: [] });
           setAuthReady(true);
         }

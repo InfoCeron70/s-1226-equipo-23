@@ -1,4 +1,4 @@
-import { AudioWaveform, Menu, Sparkles } from 'lucide-react';
+import { AudioWaveform, LogIn, LogOut, Menu, Sparkles } from 'lucide-react';
 import { isUsingMocks } from '../../services';
 import { useAppStore } from '../../store/useAppStore';
 import type { UserRole } from '../../types';
@@ -14,6 +14,8 @@ const DEV_ROLES: UserRole[] = ['guest', 'user', 'admin'];
 export function TopBar({ onOpenMobileMenu }: TopBarProps) {
   const currentUser = useAppStore((state) => state.currentUser);
   const setMockRole = useAppStore((state) => state.setMockRole);
+  const openAuthModal = useAppStore((state) => state.openAuthModal);
+  const logout = useAppStore((state) => state.logout);
 
   const authenticated = isAuthenticated(currentUser);
   const mocksEnabled = isUsingMocks();
@@ -52,15 +54,15 @@ export function TopBar({ onOpenMobileMenu }: TopBarProps) {
         </div>
       </div>
 
-      {/* Centro/Derecha: selector dev de roles (solo en modo mocks) + usuario */}
-      <div className="flex items-center gap-3.5">
+      {/* Centro/Derecha: selector dev de roles (solo en modo mocks) + usuario + Auth */}
+      <div className="flex items-center gap-3">
         {mocksEnabled && (
           <div
             role="group"
             aria-label="Selector rápido de rol en modo mock"
-            className="hidden items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900/90 p-1 md:flex"
+            className="hidden items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-900/90 p-1 lg:flex"
           >
-            <span className="hidden px-1.5 font-mono text-xs font-semibold text-zinc-400 lg:inline">
+            <span className="px-1.5 font-mono text-xs font-semibold text-zinc-400">
               MOCK:
             </span>
             {DEV_ROLES.map((role) => {
@@ -135,6 +137,28 @@ export function TopBar({ onOpenMobileMenu }: TopBarProps) {
           avatarUrl={currentUser.avatarUrl}
           size="sm"
         />
+
+        {authenticated ? (
+          <button
+            type="button"
+            onClick={logout}
+            title="Cerrar sesión"
+            aria-label="Cerrar sesión"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-rose-500/50 hover:bg-rose-500/10 hover:text-rose-200 cursor-pointer"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            <span className="hidden md:inline">Salir</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => openAuthModal('login')}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/45 bg-cyan-400/10 px-3 py-1.5 text-xs font-semibold text-cyan-300 transition-colors hover:border-cyan-400/75 hover:bg-cyan-400/20 cursor-pointer"
+          >
+            <LogIn className="h-3.5 w-3.5" />
+            <span>Iniciar sesión</span>
+          </button>
+        )}
       </div>
     </header>
   );
