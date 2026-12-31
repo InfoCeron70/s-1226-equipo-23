@@ -2,14 +2,15 @@ export type InstrumentCategory =
   | 'Cuerda pulsada'
   | 'Teclado / Armonía'
   | 'Percusión'
-  | 'Synth-Pop';
+  | 'Synth-Pop'
+  | 'Voz / Coros';
 
 export interface InstrumentChip {
   id: string;
   label: string;
   title: string;
   category: InstrumentCategory;
-  kind: 'melody' | 'percussion';
+  kind: 'melody' | 'percussion' | 'vocal';
   engine: string;
   description: string;
   props: readonly string[];
@@ -172,6 +173,30 @@ export const INSTRUMENT_CHIPS: readonly InstrumentChip[] = [
       'Caja contundente con cola reverberante corta; esencial en beats darkwave e industrial.',
     props: ['sound("dm-snare")', 'reverb: 0.55s', 'tiempos: 2 y 4'],
     snippet: 'sound("dm-snare")',
+  },
+  {
+    id: 'choir',
+    label: 'choir',
+    title: 'Coro Sintético',
+    category: 'Voz / Coros',
+    kind: 'vocal',
+    engine: 'PolySynth + Formantes (Bandpass x2) + Reverb',
+    description:
+      'Pad vocal sintético con resonancia de formantes tipo "ooo/aaa"; ideal para intros épicas y darkwave.',
+    props: ['note("c3 e3 g3")', '.sound("choir")', '.gain(0.55)', 'rango: C3–C4'],
+    snippet: 'note("c3 e3 g3").sound("choir").gain(0.55)',
+  },
+  {
+    id: 'speak',
+    label: 'speak',
+    title: 'Voz Sintetizada',
+    category: 'Voz / Coros',
+    kind: 'vocal',
+    engine: 'Web Speech API (SpeechSynthesis)',
+    description:
+      'Locuta texto sintetizado cada 2 ciclos sobre el beat sin micrófono ni audios externos.',
+    props: ['speak("texto")', 'ciclo: cada 2 compases', 'sin micrófono'],
+    snippet: 'speak("welcome to code vibe")',
   },
 ];
 

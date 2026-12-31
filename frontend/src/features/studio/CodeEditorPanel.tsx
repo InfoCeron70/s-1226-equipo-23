@@ -28,6 +28,16 @@ const CATEGORY_BADGE_CLASSES: Record<InstrumentCategory, string> = {
     'border-emerald-400/35 bg-emerald-500/10 text-emerald-200',
   'Synth-Pop': 'border-violet-400/35 bg-violet-500/15 text-violet-200',
   Percusión: 'border-amber-400/35 bg-amber-500/10 text-amber-200',
+  'Voz / Coros': 'border-rose-400/35 bg-rose-500/10 text-rose-200',
+};
+
+const KIND_CHIP_CLASSES: Record<InstrumentChip['kind'], string> = {
+  melody:
+    'border-cyan-400/25 hover:border-cyan-400/60 hover:bg-cyan-400/10 hover:text-cyan-200 focus-visible:border-cyan-400/70',
+  percussion:
+    'border-violet-500/30 hover:border-violet-400/60 hover:bg-violet-500/15 hover:text-violet-200 focus-visible:border-violet-400/70',
+  vocal:
+    'border-rose-400/30 hover:border-rose-400/60 hover:bg-rose-500/15 hover:text-rose-200 focus-visible:border-rose-400/70',
 };
 
 const BASIC_SETUP_OPTIONS = {
@@ -360,10 +370,7 @@ export function CodeEditorPanel({ onLog }: CodeEditorPanelProps) {
               const isInserted = insertedChipId === chip.id;
               const isSelected = selectedChip?.id === chip.id;
               const isTooltipTarget = tooltip?.chip.id === chip.id;
-              const kindClasses =
-                chip.kind === 'melody'
-                  ? 'border-cyan-400/25 hover:border-cyan-400/60 hover:bg-cyan-400/10 hover:text-cyan-200 focus-visible:border-cyan-400/70'
-                  : 'border-violet-500/30 hover:border-violet-400/60 hover:bg-violet-500/15 hover:text-violet-200 focus-visible:border-violet-400/70';
+              const kindClasses = KIND_CHIP_CLASSES[chip.kind];
 
               return (
                 <button

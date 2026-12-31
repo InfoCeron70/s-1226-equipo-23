@@ -25,6 +25,7 @@ export type {
   MelodyInstrument,
   MelodyLayer,
   SynthWaveform,
+  VocalInstrument,
 } from './audioEngine';
 export {
   codevibeApi,

@@ -360,4 +360,20 @@ stack(
   note("e3 g3 b3 e4").sound("dm-strings")
 )`,
   },
+  {
+    id: 'preset-vocal-synth',
+    title: 'Intro Vocal Synth (116 BPM)',
+    tag: 'Vocal · Choir · Darkwave',
+    description:
+      'Intro synth-pop con coro de formantes (choir), voz hablada (speak), bajo darkwave y caja industrial.',
+    bpm: 116,
+    code: `// Intro Vocal Synth (116 BPM) — Coro formante y voz sintetizada
+stack(
+  sound("bd*4"),
+  sound("dm-snare"),
+  note("e2 e2 g2 a2 b1 d2 e2 e2").sound("dm-bass"),
+  note("c3 e3 g3").sound("choir").gain(0.55),
+  speak("welcome to code vibe")
+)`,
+  },
 ];

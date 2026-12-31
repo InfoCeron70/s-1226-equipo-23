@@ -37,6 +37,7 @@ const INSTRUMENT_DESCRIPTIONS: Partial<Record<MelodyInstrument, string>> = {
   'dm-lead': 'lead synth-pop 80s con Chorus y Delay (dm-lead)',
   'dm-strings': 'cuerdas/pad darkwave con Reverb (dm-strings)',
   'dm-brass': 'metales synth-pop con filtro envolvente rápido (dm-brass)',
+  choir: 'coro sintético con filtros de formantes y reverb (choir)',
 };
 
 function describeMelodyInstrument(
@@ -51,7 +52,7 @@ export function explainCurrentCode(code: string, bpm: number): string {
     const parsed = parseCodeToPattern(code);
 
     if (parsed.usedFallback) {
-      return `A ${bpm} BPM no se detectaron comandos específicos (kick, snare, dm-snare, hihat, oh, rim, shaker o notas), por lo que Tone.js reproducirá un beat base amigable. Prueba añadir sound("kick") o note("e2 e2 g2 a2").sound("dm-bass").`;
+      return `A ${bpm} BPM no se detectaron comandos específicos (kick, snare, dm-snare, hihat, oh, rim, shaker, speak o notas), por lo que Tone.js reproducirá un beat base amigable. Prueba añadir sound("kick"), note("c3 e3 g3").sound("choir") o speak("welcome to code vibe").`;
     }
 
     const parts: string[] = [];
@@ -79,8 +80,13 @@ export function explainCurrentCode(code: string, bpm: number): string {
         `${instrumentLabel} tocando ${layer.notes.length} notas (${layer.notes.slice(0, 6).join(', ')}${layer.notes.length > 6 ? '...' : ''})`,
       );
     }
+    if (parsed.speechPhrases.length > 0) {
+      parts.push(
+        `voz sintetizada Web Speech API (${parsed.speechPhrases.map((phrase) => `"${phrase}"`).join(', ')})`,
+      );
+    }
 
-    return `Tu sesión actual a ${bpm} BPM combina: ${parts.join(', ')}. Puedes usar sine, triangle, sawtooth, square, guitar, electric-guitar, piano, rhodes, pad, bell, dm-bass, dm-lead, dm-strings o dm-brass.`;
+    return `Tu sesión actual a ${bpm} BPM combina: ${parts.join(', ')}. Puedes usar sine, triangle, sawtooth, square, guitar, piano, pad, bell, dm-bass, dm-lead, dm-strings, dm-brass, choir o speak("...").`;
   } catch (error) {
     const message =
       error instanceof Error ? error.message : 'sintaxis inválida';
@@ -100,6 +106,17 @@ export function suggestCodeLocally(
   ) {
     return {
       explanation: explainCurrentCode(currentCode, currentBpm),
+    };
+  }
+
+  if (/(voz|vocal|choir|coro|speak|habl|locu|intro)/i.test(normalized)) {
+    const preset = LOCAL_ASSISTANT_PRESETS[8];
+    return {
+      explanation:
+        'Para texturas vocales sin micrófono ni archivos externos, "choir" moldea formantes tipo coro con Reverb y speak("...") dispara locuciones sincronizadas cada 2 ciclos con Web Speech API.',
+      suggestedCode: preset.code,
+      recommendedBpm: preset.bpm,
+      presetTitle: preset.title,
     };
   }
 
@@ -241,10 +258,10 @@ stack(
     };
   }
 
-  const fallback = LOCAL_ASSISTANT_PRESETS[7];
+  const fallback = LOCAL_ASSISTANT_PRESETS[8];
   return {
     explanation:
-      'Tip generativo: combina percusión (kick, snare, dm-snare, oh, rim, shaker) con timbres como dm-bass, dm-lead, dm-strings, dm-brass, guitar o piano. Aquí tienes un patrón darkwave listo para probar:',
+      'Tip generativo: combina percusión (kick, snare, dm-snare, oh, rim, shaker) con timbres como dm-bass, dm-lead, dm-strings, choir, speak("...") o guitar/piano. Aquí tienes un patrón vocal synth listo para probar:',
     suggestedCode: fallback.code,
     recommendedBpm: fallback.bpm,
     presetTitle: fallback.title,
@@ -356,13 +373,20 @@ export function evaluateCodeLocally(
       }
     } else {
       suggestions.push(
-        'Añade notas como note("e2 e2 g2 a2").sound("dm-bass") o note("e2 g2 a2 b2").sound("guitar").',
+        'Añade notas como note("e2 e2 g2 a2").sound("dm-bass") o note("c3 e3 g3").sound("choir").',
+      );
+    }
+
+    if (parsed.speechPhrases.length > 0) {
+      score += 10;
+      strengths.push(
+        `Capa vocal sintetizada con speak(${parsed.speechPhrases.map((p) => `"${p}"`).join(', ')}).`,
       );
     }
 
     if (suggestions.length === 0) {
       suggestions.push(
-        'Prueba combinar distintos timbres (dm-bass, dm-lead, dm-strings, dm-brass, guitar, piano, pad, bell) o ajustar el BPM.',
+        'Prueba combinar distintos timbres (choir, speak("..."), dm-bass, dm-lead, dm-strings, guitar, piano, pad, bell) o ajustar el BPM.',
       );
     }
 
