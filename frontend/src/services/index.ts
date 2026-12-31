@@ -42,8 +42,10 @@ export type {
   AssistantSuggestPayload,
   AssistantSuggestResponse,
   AuthResponse,
+  CodeJam,
   CreateProjectPayload,
   LoginPayload,
+  RankingEntry,
   RegisterPayload,
   UpdateProjectPayload,
 } from './codevibeApi';

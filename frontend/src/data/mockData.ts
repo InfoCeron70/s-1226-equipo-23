@@ -1,4 +1,12 @@
-import type { Badge, Project, Tutorial, User, UserRole } from '../types';
+import type {
+  Badge,
+  CodeJam,
+  Project,
+  RankingEntry,
+  Tutorial,
+  User,
+  UserRole,
+} from '../types';
 
 export const mockBadges: Badge[] = [
   {
@@ -155,3 +163,77 @@ export const mockProjects: Project[] = [
     createdAt: '2026-12-11T23:05:00Z',
   },
 ];
+
+export const mockCodeJams: CodeJam[] = [
+  {
+    id: 'jam-01',
+    title: 'Neon Synthwave Challenge',
+    description:
+      'Compón un patrón retro-futurista entre 115 y 130 BPM combinando bajos sawtooth con percusión electrónica.',
+    theme: 'Synthwave & 80s',
+    status: 'active',
+    endsAt: '2027-01-15T23:59:00Z',
+    participantsCount: 18,
+  },
+  {
+    id: 'jam-02',
+    title: 'Midnight Lo-Fi Session',
+    description:
+      'Crea un beat relajado por debajo de 95 BPM usando acordes suaves en onda sine o triangle.',
+    theme: 'Lo-Fi Chill',
+    status: 'active',
+    endsAt: '2027-01-22T23:59:00Z',
+    participantsCount: 11,
+  },
+  {
+    id: 'jam-03',
+    title: 'Acid Bassline Sprint',
+    description:
+      'Edición anterior enfocada en líneas de bajo ácidas y patrones rítmicos de pista.',
+    theme: 'Acid & Polyrhythm',
+    status: 'finished',
+    endsAt: '2026-12-20T23:59:00Z',
+    participantsCount: 24,
+  },
+];
+
+export const mockRanking: RankingEntry[] = [
+  {
+    userId: mockAdminUser.id,
+    username: mockAdminUser.name,
+    xp: 1920,
+    level: mockAdminUser.level,
+    rank: 1,
+  },
+  {
+    userId: 'usr-valeria',
+    username: 'ValeriaCode',
+    xp: 1480,
+    level: 7,
+    rank: 2,
+  },
+  {
+    userId: 'usr-luna',
+    username: 'LunaSynth',
+    xp: 1190,
+    level: 6,
+    rank: 3,
+  },
+  {
+    userId: mockUser.id,
+    username: mockUser.name,
+    xp: mockUser.xp,
+    level: mockUser.level,
+    rank: 4,
+  },
+];
+
+export const mockCreatorsRanking: RankingEntry[] = [...mockProjects]
+  .sort((a, b) => b.likes - a.likes)
+  .map((project, index) => ({
+    userId: project.authorId,
+    username: project.authorName,
+    likesCount: project.likes,
+    projectsCount: 1,
+    rank: index + 1,
+  }));

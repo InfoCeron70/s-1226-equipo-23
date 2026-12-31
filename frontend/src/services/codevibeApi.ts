@@ -1,11 +1,21 @@
 import {
   MOCK_USERS_BY_ROLE,
   mockAdminUser,
+  mockCodeJams,
+  mockCreatorsRanking,
   mockProjects,
+  mockRanking,
   mockTutorials,
   mockUser,
 } from '../data/mockData';
-import type { Project, Tutorial, User, UserRole } from '../types';
+import type {
+  CodeJam,
+  Project,
+  RankingEntry,
+  Tutorial,
+  User,
+  UserRole,
+} from '../types';
 import {
   ApiError,
   apiClient,
@@ -23,6 +33,7 @@ const mockLikedProjectIds = new Set<string>();
 let mockProjectStore: Project[] = mockProjects.map((project) => ({
   ...project,
 }));
+let mockCodeJamStore: CodeJam[] = mockCodeJams.map((jam) => ({ ...jam }));
 
 function readInitialMockRole(): UserRole {
   if (typeof window === 'undefined') return 'user';
@@ -168,25 +179,7 @@ export interface ProjectComment {
   createdAt: string;
 }
 
-export interface CodeJam {
-  id: string;
-  title: string;
-  description: string;
-  theme?: string;
-  status?: 'active' | 'upcoming' | 'finished';
-  endsAt?: string;
-  participantsCount?: number;
-}
-
-export interface RankingEntry {
-  userId: string;
-  username: string;
-  xp?: number;
-  level?: number;
-  likesCount?: number;
-  projectsCount?: number;
-  rank?: number;
-}
+export type { CodeJam, RankingEntry };
 
 export interface AssistantSuggestPayload {
   code: string;
@@ -613,7 +606,7 @@ export async function deleteProjectComment(commentId: string): Promise<void> {
 
 export async function getCodeJams(): Promise<CodeJam[]> {
   if (isUsingMocks()) {
-    return resolveMock([]);
+    return resolveMock(mockCodeJamStore.map((jam) => ({ ...jam })));
   }
 
   return apiClient.get<CodeJam[]>('/code-jams');
@@ -621,7 +614,11 @@ export async function getCodeJams(): Promise<CodeJam[]> {
 
 export async function getCodeJamById(codeJamId: string): Promise<CodeJam> {
   if (isUsingMocks()) {
-    throw new ApiError(404, `Code Jam "${codeJamId}" no encontrado.`);
+    const found = mockCodeJamStore.find((item) => item.id === codeJamId);
+    if (!found) {
+      throw new ApiError(404, `Code Jam "${codeJamId}" no encontrado.`);
+    }
+    return resolveMock({ ...found });
   }
 
   return apiClient.get<CodeJam>(
@@ -634,7 +631,19 @@ export async function submitToCodeJam(
   payload: { projectId: string },
 ): Promise<unknown> {
   if (isUsingMocks()) {
-    return resolveMock({ ok: true });
+    const target = mockCodeJamStore.find((item) => item.id === codeJamId);
+    if (!target) {
+      throw new ApiError(404, `Code Jam "${codeJamId}" no encontrado.`);
+    }
+    mockCodeJamStore = mockCodeJamStore.map((item) =>
+      item.id === codeJamId
+        ? {
+            ...item,
+            participantsCount: (item.participantsCount ?? 0) + 1,
+          }
+        : item,
+    );
+    return resolveMock({ ok: true, codeJamId, projectId: payload.projectId });
   }
 
   return apiClient.post(
@@ -645,7 +654,7 @@ export async function submitToCodeJam(
 
 export async function getRanking(): Promise<RankingEntry[]> {
   if (isUsingMocks()) {
-    return resolveMock([]);
+    return resolveMock(mockRanking.map((entry) => ({ ...entry })));
   }
 
   return apiClient.get<RankingEntry[]>('/ranking');
@@ -653,7 +662,42 @@ export async function getRanking(): Promise<RankingEntry[]> {
 
 export async function getCreatorsRanking(): Promise<RankingEntry[]> {
   if (isUsingMocks()) {
-    return resolveMock([]);
+    const totalsByAuthor = new Map<
+      string,
+      { username: string; likesCount: number; projectsCount: number }
+    >();
+
+    for (const project of mockProjectStore) {
+      const currentLikes =
+        project.likes + (mockLikedProjectIds.has(project.id) ? 1 : 0);
+      const existing = totalsByAuthor.get(project.authorId);
+      if (existing) {
+        existing.likesCount += currentLikes;
+        existing.projectsCount += 1;
+      } else {
+        totalsByAuthor.set(project.authorId, {
+          username: project.authorName,
+          likesCount: currentLikes,
+          projectsCount: 1,
+        });
+      }
+    }
+
+    if (totalsByAuthor.size === 0) {
+      return resolveMock(mockCreatorsRanking.map((entry) => ({ ...entry })));
+    }
+
+    const ranked: RankingEntry[] = Array.from(totalsByAuthor.entries())
+      .map(([userId, stats]) => ({
+        userId,
+        username: stats.username,
+        likesCount: stats.likesCount,
+        projectsCount: stats.projectsCount,
+      }))
+      .sort((a, b) => (b.likesCount ?? 0) - (a.likesCount ?? 0))
+      .map((entry, idx) => ({ ...entry, rank: idx + 1 }));
+
+    return resolveMock(ranked);
   }
 
   return apiClient.get<RankingEntry[]>('/ranking/creators');

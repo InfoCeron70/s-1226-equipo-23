@@ -48,3 +48,25 @@ export interface Project {
   likes: number;
   createdAt: string;
 }
+
+/** Reto o evento comunitario Code Jam. */
+export interface CodeJam {
+  id: string;
+  title: string;
+  description: string;
+  theme?: string;
+  status?: 'active' | 'upcoming' | 'finished';
+  endsAt?: string;
+  participantsCount?: number;
+}
+
+/** Entrada del ranking general o de creadores. */
+export interface RankingEntry {
+  userId: string;
+  username: string;
+  xp?: number;
+  level?: number;
+  likesCount?: number;
+  projectsCount?: number;
+  rank?: number;
+}
