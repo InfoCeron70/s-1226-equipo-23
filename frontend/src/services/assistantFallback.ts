@@ -33,6 +33,10 @@ const INSTRUMENT_DESCRIPTIONS: Partial<Record<MelodyInstrument, string>> = {
   rhodes: 'piano eléctrico Rhodes FM (rhodes)',
   pad: 'pad atmosférico con ataque/release largos y reverb',
   bell: 'timbre brillante FM tipo campana/xilófono (bell)',
+  'dm-bass': 'bajo analógico darkwave resonante (dm-bass)',
+  'dm-lead': 'lead synth-pop 80s con Chorus y Delay (dm-lead)',
+  'dm-strings': 'cuerdas/pad darkwave con Reverb (dm-strings)',
+  'dm-brass': 'metales synth-pop con filtro envolvente rápido (dm-brass)',
 };
 
 function describeMelodyInstrument(
@@ -47,12 +51,15 @@ export function explainCurrentCode(code: string, bpm: number): string {
     const parsed = parseCodeToPattern(code);
 
     if (parsed.usedFallback) {
-      return `A ${bpm} BPM no se detectaron comandos específicos (kick, snare, hihat, oh, rim, shaker o notas), por lo que Tone.js reproducirá un beat base amigable. Prueba añadir sound("kick") o note("e2 g2 a2 b2").sound("guitar").`;
+      return `A ${bpm} BPM no se detectaron comandos específicos (kick, snare, dm-snare, hihat, oh, rim, shaker o notas), por lo que Tone.js reproducirá un beat base amigable. Prueba añadir sound("kick") o note("e2 e2 g2 a2").sound("dm-bass").`;
     }
 
     const parts: string[] = [];
     if (parsed.hasKick) parts.push('bombo (kick/bd)');
     if (parsed.hasSnare) parts.push('caja/palmada (snare/cp)');
+    if (parsed.hasDmSnare) {
+      parts.push('caja industrial con reverb corta (dm-snare)');
+    }
     if (parsed.hasHihat) {
       parts.push(
         parsed.hihatSubdivision === '16n'
@@ -63,17 +70,17 @@ export function explainCurrentCode(code: string, bpm: number): string {
     if (parsed.hasOpenHat) parts.push('open hi-hat con decay largo (oh)');
     if (parsed.hasRim) parts.push('rimshot corto (rim)');
     if (parsed.hasShaker) parts.push('shaker filtrado (shaker)');
-    if (parsed.notes.length > 0) {
+    for (const layer of parsed.melodyLayers) {
       const instrumentLabel = describeMelodyInstrument(
-        parsed.instrument,
-        parsed.waveform,
+        layer.instrument,
+        layer.waveform,
       );
       parts.push(
-        `${instrumentLabel} tocando ${parsed.notes.length} notas (${parsed.notes.slice(0, 6).join(', ')}${parsed.notes.length > 6 ? '...' : ''})`,
+        `${instrumentLabel} tocando ${layer.notes.length} notas (${layer.notes.slice(0, 6).join(', ')}${layer.notes.length > 6 ? '...' : ''})`,
       );
     }
 
-    return `Tu sesión actual a ${bpm} BPM combina: ${parts.join(', ')}. Puedes cambiar el timbre usando sine, triangle, sawtooth, square, guitar, pluck, electric-guitar, piano, rhodes, pad o bell.`;
+    return `Tu sesión actual a ${bpm} BPM combina: ${parts.join(', ')}. Puedes usar sine, triangle, sawtooth, square, guitar, electric-guitar, piano, rhodes, pad, bell, dm-bass, dm-lead, dm-strings o dm-brass.`;
   } catch (error) {
     const message =
       error instanceof Error ? error.message : 'sintaxis inválida';
@@ -93,6 +100,37 @@ export function suggestCodeLocally(
   ) {
     return {
       explanation: explainCurrentCode(currentCode, currentBpm),
+    };
+  }
+
+  if (/(dm[-_\s]?brass|brass|metal|metales)/i.test(normalized)) {
+    return {
+      explanation:
+        'El timbre dm-brass usa un PolySynth sawtooth con envolvente de filtro rápida para acordes o riffs potentes estilo años 80.',
+      suggestedCode: `// Metales Synth-Pop con dm-brass y dm-snare
+stack(
+  sound("kick"),
+  sound("dm-snare"),
+  sound("hh*8"),
+  note("e4 g4 b4 d5").sound("dm-brass")
+)`,
+      recommendedBpm: 114,
+      presetTitle: 'Metales Synth-Pop (dm-brass)',
+    };
+  }
+
+  if (
+    /(darkwave|synth[-\s]?pop|depeche|dm[-_\s]?(bass|lead|strings?|snare)|industrial)/i.test(
+      normalized,
+    )
+  ) {
+    const preset = LOCAL_ASSISTANT_PRESETS[7];
+    return {
+      explanation:
+        'El paquete Synth-Pop Darkwave combina bajo pulsante resonante (dm-bass), lead con Chorus y Delay (dm-lead), cuerdas oscuras con Reverb (dm-strings) y caja industrial (dm-snare).',
+      suggestedCode: preset.code,
+      recommendedBpm: preset.bpm,
+      presetTitle: preset.title,
     };
   }
 
@@ -203,10 +241,10 @@ stack(
     };
   }
 
-  const fallback = LOCAL_ASSISTANT_PRESETS[6];
+  const fallback = LOCAL_ASSISTANT_PRESETS[7];
   return {
     explanation:
-      'Tip generativo: combina percusión (kick, snare, hihat, oh, rim, shaker) con notas entre E2 y C5 y timbres como guitar, electric-guitar, piano, rhodes, pad, bell, sine, triangle, sawtooth o square. Aquí tienes un patrón listo para probar:',
+      'Tip generativo: combina percusión (kick, snare, dm-snare, oh, rim, shaker) con timbres como dm-bass, dm-lead, dm-strings, dm-brass, guitar o piano. Aquí tienes un patrón darkwave listo para probar:',
     suggestedCode: fallback.code,
     recommendedBpm: fallback.bpm,
     presetTitle: fallback.title,
@@ -237,8 +275,8 @@ export function evaluateCodeLocally(
         summary: `Tu código es sintácticamente válido a ${bpm} BPM, pero no incluye comandos musicales explícitos (se reproducirá el beat base).`,
         strengths: ['Sintaxis limpia y sin errores de delimitadores.'],
         suggestions: [
-          'Agrega capas rítmicas como sound("kick"), sound("rim"), sound("oh") o sound("shaker").',
-          'Añade una melodía con note("c4 e4 g4 b4").sound("piano") o note("e2 g2 a2 b2").sound("guitar").',
+          'Agrega capas rítmicas como sound("kick"), sound("dm-snare"), sound("rim") o sound("shaker").',
+          'Añade una línea melódica con note("e2 e2 g2 a2").sound("dm-bass") o note("c4 e4 g4 b4").sound("piano").',
         ],
       };
     }
@@ -260,13 +298,17 @@ export function evaluateCodeLocally(
       score += 15;
       strengths.push('Contratiempo marcado con caja/clap (snare/cp).');
     }
+    if (parsed.hasDmSnare) {
+      score += 15;
+      strengths.push('Caja industrial contundente con reverb corta (dm-snare).');
+    }
     if (parsed.hasRim) {
       score += 12;
       strengths.push('Acento percusivo definido con rimshot (rim).');
     }
-    if (!parsed.hasSnare && !parsed.hasRim) {
+    if (!parsed.hasSnare && !parsed.hasDmSnare && !parsed.hasRim) {
       suggestions.push(
-        'Prueba añadir sound("snare") o sound("rim") para acentuar los contratiempos.',
+        'Prueba añadir sound("snare"), sound("dm-snare") o sound("rim") para acentuar los contratiempos.',
       );
     }
 
@@ -292,25 +334,35 @@ export function evaluateCodeLocally(
       );
     }
 
-    if (parsed.notes.length > 0) {
-      score += parsed.notes.length >= 4 ? 15 : 10;
-      strengths.push(
-        `Línea melódica/armónica (${parsed.notes.length} notas) con timbre ${parsed.instrument}.`,
+    if (parsed.melodyLayers.length > 0) {
+      const totalNotes = parsed.melodyLayers.reduce(
+        (sum, layer) => sum + layer.notes.length,
+        0,
       );
-      if (parsed.notes.length < 4) {
+      const layerNames = parsed.melodyLayers
+        .map((layer) => layer.instrument)
+        .join(', ');
+      score += totalNotes >= 4 ? 15 : 10;
+      if (parsed.melodyLayers.length > 1) {
+        score += 10;
+      }
+      strengths.push(
+        `Arreglo melódico en ${parsed.melodyLayers.length} capa(s) (${layerNames}) con ${totalNotes} notas.`,
+      );
+      if (totalNotes < 4) {
         suggestions.push(
           'Expande la secuencia a 4 u 8 notas para crear una frase más dinámica.',
         );
       }
     } else {
       suggestions.push(
-        'Añade notas como note("e2 g2 a2 b2").sound("guitar") o note("c4 e4 g4 b4").sound("piano").',
+        'Añade notas como note("e2 e2 g2 a2").sound("dm-bass") o note("e2 g2 a2 b2").sound("guitar").',
       );
     }
 
     if (suggestions.length === 0) {
       suggestions.push(
-        'Prueba combinar distintos timbres (guitar, electric-guitar, piano, pad, bell, oh, rim, shaker) o ajustar el BPM.',
+        'Prueba combinar distintos timbres (dm-bass, dm-lead, dm-strings, dm-brass, guitar, piano, pad, bell) o ajustar el BPM.',
       );
     }
 

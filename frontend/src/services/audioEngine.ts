@@ -3,14 +3,27 @@ import * as Tone from 'tone';
 export type SynthWaveform = 'sine' | 'triangle' | 'sawtooth' | 'square';
 export type GuitarInstrument = 'guitar' | 'pluck' | 'electric-guitar';
 export type ExtendedInstrument = 'piano' | 'rhodes' | 'pad' | 'bell';
+export type DarkwaveInstrument =
+  | 'dm-bass'
+  | 'dm-lead'
+  | 'dm-strings'
+  | 'dm-brass';
 export type MelodyInstrument =
   | SynthWaveform
   | GuitarInstrument
-  | ExtendedInstrument;
+  | ExtendedInstrument
+  | DarkwaveInstrument;
+
+export interface MelodyLayer {
+  instrument: MelodyInstrument;
+  waveform: SynthWaveform;
+  notes: string[];
+}
 
 export interface AudioParseResult {
   hasKick: boolean;
   hasSnare: boolean;
+  hasDmSnare: boolean;
   hasHihat: boolean;
   hasOpenHat: boolean;
   hasRim: boolean;
@@ -19,15 +32,23 @@ export interface AudioParseResult {
   notes: string[];
   waveform: SynthWaveform;
   instrument: MelodyInstrument;
+  melodyLayers: MelodyLayer[];
   usedFallback: boolean;
   summary: string;
 }
 
 const DEFAULT_FALLBACK_NOTES = ['C4', 'E4', 'G4', 'A4'];
 const DEFAULT_GUITAR_NOTES = ['E2', 'G2', 'A2', 'B2'];
+const DEFAULT_DARKWAVE_NOTES: Partial<Record<DarkwaveInstrument, string[]>> = {
+  'dm-bass': ['E2', 'E2', 'G2', 'A2'],
+  'dm-lead': ['B4', 'E5', 'D5', 'B4'],
+  'dm-strings': ['E3', 'G3', 'B3', 'E4'],
+  'dm-brass': ['E4', 'G4', 'B4', 'D5'],
+};
 const MAX_PARSED_NOTES = 16;
 
 const NOTE_REGEX = /\b([a-gA-G](?:#|b)?[1-7])\b/g;
+const NOTE_CALL_REGEX = /\bnote\s*\(\s*(['"`])([\s\S]*?)\1\s*\)/gi;
 
 /**
  * Elimina comentarios de línea/bloque y valida balance básico de comillas,
@@ -140,6 +161,14 @@ const INSTRUMENT_MATCHERS: ReadonlyArray<{
   instrument: MelodyInstrument;
   label: string;
 }> = [
+  { pattern: /\bdm[-_\s]?bass\b/i, instrument: 'dm-bass', label: 'DM Bass' },
+  { pattern: /\bdm[-_\s]?lead\b/i, instrument: 'dm-lead', label: 'DM Lead' },
+  {
+    pattern: /\bdm[-_\s]?strings?\b/i,
+    instrument: 'dm-strings',
+    label: 'DM Strings',
+  },
+  { pattern: /\bdm[-_\s]?brass\b/i, instrument: 'dm-brass', label: 'DM Brass' },
   {
     pattern: /\belectric[-_\s]?guitar\b/i,
     instrument: 'electric-guitar',
@@ -174,7 +203,12 @@ function resolveEffectiveWaveform(
   instrument: MelodyInstrument,
 ): SynthWaveform {
   if (
-    (instrument === 'electric-guitar' || instrument === 'pad') &&
+    (instrument === 'electric-guitar' ||
+      instrument === 'pad' ||
+      instrument === 'dm-bass' ||
+      instrument === 'dm-lead' ||
+      instrument === 'dm-strings' ||
+      instrument === 'dm-brass') &&
     !/\b(sine|triangle|square)\b/i.test(cleanCode)
   ) {
     return 'sawtooth';
@@ -190,72 +224,213 @@ function resolveEffectiveWaveform(
   return detectWaveform(cleanCode);
 }
 
+function extractNotesFromSegment(segment: string): string[] {
+  const notes: string[] = [];
+  for (const match of segment.matchAll(NOTE_REGEX)) {
+    if (notes.length >= MAX_PARSED_NOTES) break;
+    notes.push(normalizeNote(match[1]));
+  }
+  return notes;
+}
+
+function extractChainedSoundArg(
+  source: string,
+  startIndex: number,
+): string | null {
+  let cursor = startIndex;
+
+  while (cursor < source.length) {
+    while (cursor < source.length && /\s/.test(source[cursor])) {
+      cursor += 1;
+    }
+
+    if (source[cursor] !== '.') {
+      return null;
+    }
+    cursor += 1;
+
+    while (cursor < source.length && /\s/.test(source[cursor])) {
+      cursor += 1;
+    }
+
+    const methodMatch = /^[a-zA-Z_]\w*/.exec(source.slice(cursor));
+    if (!methodMatch) {
+      return null;
+    }
+    const methodName = methodMatch[0].toLowerCase();
+    cursor += methodName.length;
+
+    while (cursor < source.length && /\s/.test(source[cursor])) {
+      cursor += 1;
+    }
+
+    if (source[cursor] !== '(') {
+      return null;
+    }
+
+    let depth = 1;
+    const argsStart = cursor + 1;
+    cursor += 1;
+    let inQuote: string | null = null;
+
+    while (cursor < source.length && depth > 0) {
+      const ch = source[cursor];
+      if (inQuote) {
+        if (ch === '\\') {
+          cursor += 2;
+          continue;
+        }
+        if (ch === inQuote) {
+          inQuote = null;
+        }
+      } else if (ch === "'" || ch === '"' || ch === '`') {
+        inQuote = ch;
+      } else if (ch === '(') {
+        depth += 1;
+      } else if (ch === ')') {
+        depth -= 1;
+      }
+      cursor += 1;
+    }
+
+    if (depth !== 0) {
+      return null;
+    }
+
+    if (methodName === 'sound') {
+      const argsContent = source.slice(argsStart, cursor - 1).trim();
+      const literalMatch = /^(['"`])([\s\S]*)\1$/.exec(argsContent);
+      return literalMatch ? literalMatch[2] : argsContent;
+    }
+  }
+
+  return null;
+}
+
+function getDefaultNotesForInstrument(instrument: MelodyInstrument): string[] {
+  if (
+    instrument === 'dm-bass' ||
+    instrument === 'dm-lead' ||
+    instrument === 'dm-strings' ||
+    instrument === 'dm-brass'
+  ) {
+    return DEFAULT_DARKWAVE_NOTES[instrument] ?? DEFAULT_FALLBACK_NOTES;
+  }
+  if (
+    instrument === 'guitar' ||
+    instrument === 'pluck' ||
+    instrument === 'electric-guitar'
+  ) {
+    return DEFAULT_GUITAR_NOTES;
+  }
+  return DEFAULT_FALLBACK_NOTES;
+}
+
 export function parseCodeToPattern(code: string): AudioParseResult {
   const cleanCode = sanitizeAndValidateCode(code);
 
   let hasKick = /\b(kick|bd)\b/i.test(cleanCode);
-  let hasSnare = /\b(snare|sd|cp|clap)\b/i.test(cleanCode);
+  const hasDmSnare = /\bdm[-_\s]?snare\b/i.test(cleanCode);
+  const codeWithoutDmSnare = cleanCode.replace(/\bdm[-_\s]?snare\b/gi, ' ');
+  let hasSnare = /\b(snare|sd|cp|clap)\b/i.test(codeWithoutDmSnare);
   let hasHihat = /\b(hihat|hi-hat|hh|hat)\b/i.test(cleanCode);
   const hasOpenHat = /\b(oh|open[-_\s]?hat)\b/i.test(cleanCode);
   const hasRim = /\b(rim|rimshot)\b/i.test(cleanCode);
   const hasShaker = /\bshaker\b/i.test(cleanCode);
   const hihatSubdivision: '8n' | '16n' = /hh\*16/i.test(cleanCode) ? '16n' : '8n';
-  const instrument = detectInstrument(cleanCode);
-  const waveform = resolveEffectiveWaveform(cleanCode, instrument);
 
-  const notes: string[] = [];
-  for (const match of cleanCode.matchAll(NOTE_REGEX)) {
-    if (notes.length >= MAX_PARSED_NOTES) break;
-    notes.push(normalizeNote(match[1]));
+  const melodyLayers: MelodyLayer[] = [];
+  for (const match of cleanCode.matchAll(NOTE_CALL_REGEX)) {
+    const soundArg = extractChainedSoundArg(
+      cleanCode,
+      (match.index ?? 0) + match[0].length,
+    );
+    if (!soundArg) continue;
+
+    const layerNotes = extractNotesFromSegment(match[2]);
+    if (layerNotes.length === 0) continue;
+
+    const layerInstrument = detectInstrument(soundArg);
+    const layerWaveform = resolveEffectiveWaveform(soundArg, layerInstrument);
+    melodyLayers.push({
+      instrument: layerInstrument,
+      waveform: layerWaveform,
+      notes: layerNotes,
+    });
   }
 
-  const hasSynthKeyword =
-    /\b(synth|play|note|sawtooth|square|triangle|sine|guitar|pluck|piano|rhodes|pad|bell)\b|\belectric[-_\s]?guitar\b/i.test(
-      cleanCode,
-    );
-
-  const isNamedInstrument = INSTRUMENT_MATCHERS.some(
-    (item) => item.instrument === instrument,
-  );
-  const isGuitarInstrument =
-    instrument === 'guitar' ||
-    instrument === 'pluck' ||
-    instrument === 'electric-guitar';
-  const hasPercussion =
-    hasKick || hasSnare || hasHihat || hasOpenHat || hasRim || hasShaker;
-
+  let instrument: MelodyInstrument;
+  let waveform: SynthWaveform;
+  let notes: string[];
   let usedFallback = false;
 
-  if (isNamedInstrument && notes.length === 0) {
-    notes.push(
-      ...(isGuitarInstrument ? DEFAULT_GUITAR_NOTES : DEFAULT_FALLBACK_NOTES),
+  const hasPercussion =
+    hasKick ||
+    hasSnare ||
+    hasDmSnare ||
+    hasHihat ||
+    hasOpenHat ||
+    hasRim ||
+    hasShaker;
+
+  if (melodyLayers.length > 0) {
+    instrument = melodyLayers[0].instrument;
+    waveform = melodyLayers[0].waveform;
+    notes = melodyLayers.flatMap((layer) => layer.notes);
+  } else {
+    instrument = detectInstrument(cleanCode);
+    waveform = resolveEffectiveWaveform(cleanCode, instrument);
+    notes = extractNotesFromSegment(cleanCode);
+
+    const hasSynthKeyword =
+      /\b(synth|play|note|sawtooth|square|triangle|sine|guitar|pluck|piano|rhodes|pad|bell)\b|\b(electric[-_\s]?guitar|dm[-_\s]?(bass|lead|strings?|brass))\b/i.test(
+        cleanCode,
+      );
+
+    const isNamedInstrument = INSTRUMENT_MATCHERS.some(
+      (item) => item.instrument === instrument,
     );
-    if (!hasPercussion) {
-      hasKick = true;
-      hasHihat = true;
+
+    if (isNamedInstrument && notes.length === 0) {
+      notes.push(...getDefaultNotesForInstrument(instrument));
+      if (!hasPercussion) {
+        hasKick = true;
+        hasHihat = true;
+      }
+    } else if (!hasPercussion && notes.length === 0) {
+      if (hasSynthKeyword) {
+        notes.push(...DEFAULT_FALLBACK_NOTES);
+        hasKick = true;
+        hasHihat = true;
+      } else {
+        usedFallback = true;
+        hasKick = true;
+        hasSnare = true;
+        hasHihat = true;
+      }
     }
-  } else if (!hasPercussion && notes.length === 0) {
-    if (hasSynthKeyword) {
-      notes.push(...DEFAULT_FALLBACK_NOTES);
-      hasKick = true;
-      hasHihat = true;
-    } else {
-      usedFallback = true;
-      hasKick = true;
-      hasSnare = true;
-      hasHihat = true;
+
+    if (notes.length > 0) {
+      melodyLayers.push({
+        instrument,
+        waveform,
+        notes: [...notes],
+      });
     }
   }
 
   const activeParts: string[] = [];
   if (hasKick) activeParts.push('Kick');
   if (hasSnare) activeParts.push('Snare');
+  if (hasDmSnare) activeParts.push('DM Snare');
   if (hasHihat) activeParts.push('Hi-Hat');
   if (hasOpenHat) activeParts.push('Open Hat');
   if (hasRim) activeParts.push('Rimshot');
   if (hasShaker) activeParts.push('Shaker');
-  if (notes.length > 0) {
-    activeParts.push(`${getInstrumentLabel(instrument)} (${notes.length} notas)`);
+  for (const layer of melodyLayers) {
+    activeParts.push(
+      `${getInstrumentLabel(layer.instrument)} (${layer.notes.length} notas)`,
+    );
   }
 
   const summary = usedFallback
@@ -265,6 +440,7 @@ export function parseCodeToPattern(code: string): AudioParseResult {
   return {
     hasKick,
     hasSnare,
+    hasDmSnare,
     hasHihat,
     hasOpenHat,
     hasRim,
@@ -273,6 +449,7 @@ export function parseCodeToPattern(code: string): AudioParseResult {
     notes,
     waveform,
     instrument,
+    melodyLayers,
     usedFallback,
     summary,
   };
@@ -304,6 +481,18 @@ class AudioEngineService {
   private padFilter: Tone.Filter | null = null;
   private padSynth: Tone.PolySynth<Tone.Synth> | null = null;
   private bellSynth: Tone.PolySynth<Tone.FMSynth> | null = null;
+  private dmBassSynth: Tone.MonoSynth | null = null;
+  private dmLeadDelay: Tone.FeedbackDelay | null = null;
+  private dmLeadChorus: Tone.Chorus | null = null;
+  private dmLeadFilter: Tone.Filter | null = null;
+  private dmLeadSynth: Tone.PolySynth<Tone.Synth> | null = null;
+  private dmStringsReverb: Tone.Reverb | null = null;
+  private dmStringsFilter: Tone.Filter | null = null;
+  private dmStringsSynth: Tone.PolySynth<Tone.Synth> | null = null;
+  private dmBrassSynth: Tone.PolySynth<Tone.MonoSynth> | null = null;
+  private dmSnareReverb: Tone.Reverb | null = null;
+  private dmSnareFilter: Tone.Filter | null = null;
+  private dmSnareSynth: Tone.NoiseSynth | null = null;
   private activeSequences: Tone.Sequence[] = [];
   private isRunning = false;
 
@@ -514,6 +703,124 @@ class AudioEngineService {
       },
     }).connect(this.masterGain);
     this.bellSynth.volume.value = -10;
+
+    this.dmBassSynth = new Tone.MonoSynth({
+      oscillator: { type: 'sawtooth' },
+      envelope: {
+        attack: 0.004,
+        decay: 0.22,
+        sustain: 0.18,
+        release: 0.16,
+      },
+      filter: {
+        Q: 5.5,
+        type: 'lowpass',
+        rolloff: -24,
+      },
+      filterEnvelope: {
+        attack: 0.005,
+        decay: 0.14,
+        sustain: 0.1,
+        release: 0.12,
+        baseFrequency: 110,
+        octaves: 3.4,
+      },
+    }).connect(this.masterGain);
+    this.dmBassSynth.volume.value = -8;
+
+    this.dmLeadDelay = new Tone.FeedbackDelay({
+      delayTime: '8n.',
+      feedback: 0.24,
+    }).connect(this.masterGain);
+    this.dmLeadDelay.wet.value = 0.22;
+
+    this.dmLeadChorus = new Tone.Chorus({
+      frequency: 2.2,
+      delayTime: 3.5,
+      depth: 0.65,
+      spread: 180,
+    })
+      .connect(this.dmLeadDelay)
+      .start();
+    this.dmLeadChorus.wet.value = 0.55;
+
+    this.dmLeadFilter = new Tone.Filter(3600, 'lowpass').connect(
+      this.dmLeadChorus,
+    );
+    this.dmLeadSynth = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'sawtooth' },
+      envelope: {
+        attack: 0.012,
+        decay: 0.26,
+        sustain: 0.45,
+        release: 0.38,
+      },
+    }).connect(this.dmLeadFilter);
+    this.dmLeadSynth.volume.value = -11;
+
+    this.dmStringsReverb = new Tone.Reverb({
+      decay: 3.2,
+      preDelay: 0.025,
+    }).connect(this.masterGain);
+    this.dmStringsReverb.wet.value = 0.5;
+
+    this.dmStringsFilter = new Tone.Filter(1450, 'lowpass').connect(
+      this.dmStringsReverb,
+    );
+    this.dmStringsSynth = new Tone.PolySynth(Tone.Synth, {
+      oscillator: { type: 'sawtooth' },
+      envelope: {
+        attack: 0.35,
+        decay: 0.5,
+        sustain: 0.65,
+        release: 1.8,
+      },
+    }).connect(this.dmStringsFilter);
+    this.dmStringsSynth.volume.value = -14;
+
+    this.dmBrassSynth = new Tone.PolySynth(Tone.MonoSynth, {
+      oscillator: { type: 'sawtooth' },
+      envelope: {
+        attack: 0.025,
+        decay: 0.3,
+        sustain: 0.55,
+        release: 0.35,
+      },
+      filter: {
+        Q: 2.2,
+        type: 'lowpass',
+        rolloff: -12,
+      },
+      filterEnvelope: {
+        attack: 0.035,
+        decay: 0.35,
+        sustain: 0.4,
+        release: 0.3,
+        baseFrequency: 260,
+        octaves: 3.8,
+      },
+    }).connect(this.masterGain);
+    this.dmBrassSynth.volume.value = -11;
+
+    this.dmSnareReverb = new Tone.Reverb({
+      decay: 0.55,
+      preDelay: 0.005,
+    }).connect(this.masterGain);
+    this.dmSnareReverb.wet.value = 0.42;
+
+    this.dmSnareFilter = new Tone.Filter(650, 'highpass').connect(
+      this.dmSnareReverb,
+    );
+    this.dmSnareSynth = new Tone.NoiseSynth({
+      noise: { type: 'white' },
+      envelope: {
+        attack: 0.001,
+        decay: 0.2,
+        sustain: 0.02,
+        release: 0.12,
+      },
+    }).connect(this.dmSnareFilter);
+    this.dmSnareSynth.volume.value = -8;
   }
 
   private clearSequences(): void {
@@ -541,10 +848,33 @@ class AudioEngineService {
     this.activeSequences.push(seq);
   }
 
-  private resolveMelodyTrigger(
-    parsed: AudioParseResult,
+  private async awaitRequiredReverbs(parsed: AudioParseResult): Promise<void> {
+    const usesInstrument = (target: MelodyInstrument) =>
+      parsed.melodyLayers.some((layer) => layer.instrument === target);
+
+    const pending: Promise<void>[] = [];
+    if (usesInstrument('electric-guitar') && this.electricReverb) {
+      pending.push(this.electricReverb.ready);
+    }
+    if (usesInstrument('pad') && this.padReverb) {
+      pending.push(this.padReverb.ready);
+    }
+    if (usesInstrument('dm-strings') && this.dmStringsReverb) {
+      pending.push(this.dmStringsReverb.ready);
+    }
+    if (parsed.hasDmSnare && this.dmSnareReverb) {
+      pending.push(this.dmSnareReverb.ready);
+    }
+
+    if (pending.length > 0) {
+      await Promise.all(pending);
+    }
+  }
+
+  private resolveLayerTrigger(
+    layer: MelodyLayer,
   ): ((time: number, note: string) => void) | null {
-    switch (parsed.instrument) {
+    switch (layer.instrument) {
       case 'guitar':
       case 'pluck': {
         const guitar = this.guitarSynth;
@@ -576,10 +906,34 @@ class AudioEngineService {
           ? (time, note) => bell.triggerAttackRelease(note, '8n', time)
           : null;
       }
+      case 'dm-bass': {
+        const dmBass = this.dmBassSynth;
+        return dmBass
+          ? (time, note) => dmBass.triggerAttackRelease(note, '16n.', time)
+          : null;
+      }
+      case 'dm-lead': {
+        const dmLead = this.dmLeadSynth;
+        return dmLead
+          ? (time, note) => dmLead.triggerAttackRelease(note, '8n', time)
+          : null;
+      }
+      case 'dm-strings': {
+        const dmStrings = this.dmStringsSynth;
+        return dmStrings
+          ? (time, note) => dmStrings.triggerAttackRelease(note, '4n', time)
+          : null;
+      }
+      case 'dm-brass': {
+        const dmBrass = this.dmBrassSynth;
+        return dmBrass
+          ? (time, note) => dmBrass.triggerAttackRelease(note, '8n', time)
+          : null;
+      }
       default: {
         const melody = this.melodySynth;
         if (!melody) return null;
-        melody.set({ oscillator: { type: parsed.waveform } });
+        melody.set({ oscillator: { type: layer.waveform } });
         return (time, note) => melody.triggerAttackRelease(note, '8n', time);
       }
     }
@@ -591,13 +945,7 @@ class AudioEngineService {
     await Tone.start();
     this.ensureAudioGraph();
     this.stop();
-
-    if (parsed.instrument === 'electric-guitar' && this.electricReverb) {
-      await this.electricReverb.ready;
-    }
-    if (parsed.instrument === 'pad' && this.padReverb) {
-      await this.padReverb.ready;
-    }
+    await this.awaitRequiredReverbs(parsed);
 
     const transport = Tone.getTransport();
     transport.bpm.value = bpm;
@@ -613,6 +961,13 @@ class AudioEngineService {
       const snare = this.snareSynth;
       this.addBinarySequence([0, 0, 1, 0, 0, 0, 1, 0], '8n', (time) =>
         snare.triggerAttackRelease('16n', time),
+      );
+    }
+
+    if (parsed.hasDmSnare && this.dmSnareSynth) {
+      const dmSnare = this.dmSnareSynth;
+      this.addBinarySequence([0, 0, 1, 0, 0, 0, 1, 0], '8n', (time) =>
+        dmSnare.triggerAttackRelease('16n', time),
       );
     }
 
@@ -648,20 +1003,26 @@ class AudioEngineService {
       );
     }
 
-    if (parsed.notes.length > 0) {
-      const triggerNote = this.resolveMelodyTrigger(parsed);
-      if (triggerNote) {
-        const melodySeq = new Tone.Sequence(
-          (time, note) => {
-            if (note) {
-              triggerNote(time, note);
-            }
-          },
-          parsed.notes,
-          '8n',
-        ).start(0);
-        this.activeSequences.push(melodySeq);
-      }
+    for (const layer of parsed.melodyLayers) {
+      if (layer.notes.length === 0) continue;
+      const triggerNote = this.resolveLayerTrigger(layer);
+      if (!triggerNote) continue;
+
+      const subdivision: '8n' | '4n' =
+        layer.instrument === 'dm-strings' || layer.instrument === 'pad'
+          ? '4n'
+          : '8n';
+
+      const layerSeq = new Tone.Sequence(
+        (time, note) => {
+          if (note) {
+            triggerNote(time, note);
+          }
+        },
+        layer.notes,
+        subdivision,
+      ).start(0);
+      this.activeSequences.push(layerSeq);
     }
 
     transport.start('+0.05');
@@ -679,8 +1040,13 @@ class AudioEngineService {
     this.pianoSynth?.releaseAll();
     this.padSynth?.releaseAll();
     this.bellSynth?.releaseAll();
+    this.dmLeadSynth?.releaseAll();
+    this.dmStringsSynth?.releaseAll();
+    this.dmBrassSynth?.releaseAll();
     this.guitarSynth?.triggerRelease();
     this.electricGuitarSynth?.triggerRelease();
+    this.dmBassSynth?.triggerRelease();
+    this.dmSnareSynth?.triggerRelease();
     this.isRunning = false;
   }
 

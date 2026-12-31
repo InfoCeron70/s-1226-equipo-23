@@ -14,7 +14,10 @@ export {
   INSTRUMENT_CHIPS,
   insertSnippetIntoCode,
 } from './instrumentCatalog';
-export type { InstrumentChip } from './instrumentCatalog';
+export type {
+  InstrumentCategory,
+  InstrumentChip,
+} from './instrumentCatalog';
 export { StudioView } from './StudioView';
 export { TransportBar } from './TransportBar';
 export type { TransportBarProps } from './TransportBar';

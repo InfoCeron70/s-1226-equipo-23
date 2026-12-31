@@ -19,9 +19,11 @@ export type {
 export { audioEngine, parseCodeToPattern } from './audioEngine';
 export type {
   AudioParseResult,
+  DarkwaveInstrument,
   ExtendedInstrument,
   GuitarInstrument,
   MelodyInstrument,
+  MelodyLayer,
   SynthWaveform,
 } from './audioEngine';
 export {

@@ -343,4 +343,21 @@ stack(
   note("C4 Eb4 G4 Bb4 F3 Ab3 C4 Eb4").sound("piano")
 )`,
   },
+  {
+    id: 'preset-darkwave-80s',
+    title: 'Synth-Pop Darkwave (114 BPM)',
+    tag: 'Darkwave · 80s Synth',
+    description:
+      'Patrón clásico estilo Depeche Mode combinando dm-bass, dm-lead, dm-strings y dm-snare.',
+    bpm: 114,
+    code: `// Synth-Pop Darkwave (114 BPM) — Estilo años 80
+stack(
+  sound("kick"),
+  sound("dm-snare"),
+  sound("hh*8"),
+  note("e2 e2 g2 a2 b1 d2 e2 e2").sound("dm-bass"),
+  note("b4 e5 d5 b4 g4 a4 b4 e5").sound("dm-lead"),
+  note("e3 g3 b3 e4").sound("dm-strings")
+)`,
+  },
 ];
