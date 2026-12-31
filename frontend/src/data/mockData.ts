@@ -37,6 +37,7 @@ export const mockGuestUser: User = {
 export const mockUser: User = {
   id: 'usr-01',
   name: 'Alex Nova',
+  email: 'alex.nova@codevibe.dev',
   avatarUrl: 'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=AlexNova',
   role: 'user',
   level: 4,
@@ -48,6 +49,7 @@ export const mockUser: User = {
 export const mockAdminUser: User = {
   id: 'usr-admin',
   name: 'Sofía Vega',
+  email: 'sofia.vega@codevibe.dev',
   avatarUrl: 'https://api.dicebear.com/9.x/bottts-neutral/svg?seed=SofiaAdmin',
   role: 'admin',
   level: 10,

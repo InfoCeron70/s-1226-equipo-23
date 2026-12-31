@@ -96,6 +96,7 @@ interface RawUserShape {
   _id?: string;
   name?: string;
   username?: string;
+  email?: string;
   avatarUrl?: string;
   avatar?: string;
   role?: string;
@@ -127,6 +128,7 @@ function normalizeUser(raw: RawUserShape): User {
   return {
     id: String(raw.id ?? raw._id ?? 'usr-api'),
     name: raw.name ?? raw.username ?? 'Creador',
+    email: typeof raw.email === 'string' ? raw.email : undefined,
     avatarUrl: raw.avatarUrl ?? raw.avatar ?? '',
     role,
     level: typeof raw.level === 'number' ? raw.level : 1,
@@ -268,7 +270,10 @@ export async function login(payload: LoginPayload): Promise<AuthResponse> {
     setAuthToken(token);
     return resolveMock({
       token,
-      user: cloneUser(baseUser),
+      user: {
+        ...cloneUser(baseUser),
+        email,
+      },
     });
   }
 
@@ -314,6 +319,7 @@ export async function register(
     const createdUser: User = {
       ...cloneUser(mockUser),
       name,
+      email,
       role: 'user',
     };
     setMockCurrentUserRole('user');
@@ -392,7 +398,12 @@ export async function getMyProjects(): Promise<Project[]> {
   if (isUsingMocks()) {
     const current = MOCK_USERS_BY_ROLE[activeMockRole];
     return resolveMock(
-      mockProjectStore.filter((project) => project.authorId === current.id),
+      mockProjectStore
+        .filter((project) => project.authorId === current.id)
+        .map((project) => ({
+          ...project,
+          likes: project.likes + (mockLikedProjectIds.has(project.id) ? 1 : 0),
+        })),
     );
   }
 

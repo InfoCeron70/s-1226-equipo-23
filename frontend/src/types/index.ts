@@ -17,6 +17,7 @@ export interface Badge {
 export interface User {
   id: string;
   name: string;
+  email?: string;
   avatarUrl: string;
   role: UserRole;
   level: number;
