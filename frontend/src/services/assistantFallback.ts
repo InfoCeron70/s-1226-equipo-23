@@ -1,13 +1,12 @@
-import { parseCodeToPattern } from './audioEngine';
+import { mockAssistantPresets } from '../data/mockData';
+import type { AssistantPresetItem } from '../types';
+import {
+  parseCodeToPattern,
+  type MelodyInstrument,
+  type SynthWaveform,
+} from './audioEngine';
 
-export interface LocalAssistantPreset {
-  id: string;
-  title: string;
-  description: string;
-  bpm: number;
-  code: string;
-  tag: string;
-}
+export type LocalAssistantPreset = AssistantPresetItem;
 
 export interface LocalSuggestResult {
   explanation: string;
@@ -23,73 +22,32 @@ export interface LocalEvaluateResult {
   suggestions: string[];
 }
 
-export const LOCAL_ASSISTANT_PRESETS: LocalAssistantPreset[] = [
-  {
-    id: 'preset-lofi',
-    title: 'Beat Lo-Fi 90 BPM',
-    tag: 'Chill · Sine',
-    description:
-      'Acordes cálidos con onda sine y percusión suave para sesiones relajadas.',
-    bpm: 90,
-    code: `// Beat Lo-Fi 90 BPM — Acordes cálidos
-stack(
-  sound("kick"),
-  sound("snare"),
-  sound("hihat"),
-  note("C4 Eb4 G4 Bb4 F3 Ab3 C4 Eb4").sound("sine")
-)`,
-  },
-  {
-    id: 'preset-synthwave',
-    title: 'Arpegio Synthwave',
-    tag: 'Retro · Sawtooth',
-    description:
-      'Arpegio brillante en escala menor con hi-hats en semicorcheas (hh*16).',
-    bpm: 118,
-    code: `// Arpegio Synthwave — Energía ochentera
-stack(
-  sound("kick"),
-  sound("snare"),
-  sound("hh*16"),
-  note("A2 C3 E3 G3 A3 E3 C3 E3").sound("sawtooth")
-)`,
-  },
-  {
-    id: 'preset-minimal-bass',
-    title: 'Bajo Minimalista',
-    tag: 'Club · Square',
-    description:
-      'Línea de bajo hipnótica con onda square y pulso firme para pista.',
-    bpm: 128,
-    code: `// Bajo Minimalista — Groove hipnótico
-stack(
-  sound("kick"),
-  sound("hihat"),
-  note("E2 E2 G2 E2 B1 D2 E2 G2").sound("square")
-)`,
-  },
-  {
-    id: 'preset-ambient-arp',
-    title: 'Textura Ambient Nocturna',
-    tag: 'Ambient · Triangle',
-    description:
-      'Melodía flotante con timbre triangle y pulso sutil sin caja agresiva.',
-    bpm: 82,
-    code: `// Textura Ambient Nocturna
-stack(
-  sound("kick"),
-  sound("hihat"),
-  note("D4 F#4 A4 C#5 A4 F#4").sound("triangle")
-)`,
-  },
-];
+export const LOCAL_ASSISTANT_PRESETS: LocalAssistantPreset[] =
+  mockAssistantPresets;
+
+const INSTRUMENT_DESCRIPTIONS: Partial<Record<MelodyInstrument, string>> = {
+  'electric-guitar': 'guitarra eléctrica (sawtooth con distorsión y reverb)',
+  guitar: 'guitarra de cuerda pulsada (PluckSynth)',
+  pluck: 'cuerda pulsada acústica (pluck)',
+  piano: 'piano eléctrico cálido FM (piano)',
+  rhodes: 'piano eléctrico Rhodes FM (rhodes)',
+  pad: 'pad atmosférico con ataque/release largos y reverb',
+  bell: 'timbre brillante FM tipo campana/xilófono (bell)',
+};
+
+function describeMelodyInstrument(
+  instrument: MelodyInstrument,
+  waveform: SynthWaveform,
+): string {
+  return INSTRUMENT_DESCRIPTIONS[instrument] ?? `sintetizador ${waveform}`;
+}
 
 export function explainCurrentCode(code: string, bpm: number): string {
   try {
     const parsed = parseCodeToPattern(code);
 
     if (parsed.usedFallback) {
-      return `A ${bpm} BPM no se detectaron comandos específicos (kick, snare, hihat o notas), por lo que Tone.js reproducirá un beat base amigable. Prueba añadir sound("kick") o note("C4 E4 G4").sound("triangle").`;
+      return `A ${bpm} BPM no se detectaron comandos específicos (kick, snare, hihat, oh, rim, shaker o notas), por lo que Tone.js reproducirá un beat base amigable. Prueba añadir sound("kick") o note("e2 g2 a2 b2").sound("guitar").`;
     }
 
     const parts: string[] = [];
@@ -102,13 +60,20 @@ export function explainCurrentCode(code: string, bpm: number): string {
           : 'hi-hat en corcheas (hh)',
       );
     }
+    if (parsed.hasOpenHat) parts.push('open hi-hat con decay largo (oh)');
+    if (parsed.hasRim) parts.push('rimshot corto (rim)');
+    if (parsed.hasShaker) parts.push('shaker filtrado (shaker)');
     if (parsed.notes.length > 0) {
+      const instrumentLabel = describeMelodyInstrument(
+        parsed.instrument,
+        parsed.waveform,
+      );
       parts.push(
-        `sintetizador ${parsed.waveform} tocando ${parsed.notes.length} notas (${parsed.notes.slice(0, 6).join(', ')}${parsed.notes.length > 6 ? '...' : ''})`,
+        `${instrumentLabel} tocando ${parsed.notes.length} notas (${parsed.notes.slice(0, 6).join(', ')}${parsed.notes.length > 6 ? '...' : ''})`,
       );
     }
 
-    return `Tu sesión actual a ${bpm} BPM combina: ${parts.join(', ')}. Puedes cambiar el timbre usando sine, triangle, sawtooth o square, o ajustar el tempo en la barra superior.`;
+    return `Tu sesión actual a ${bpm} BPM combina: ${parts.join(', ')}. Puedes cambiar el timbre usando sine, triangle, sawtooth, square, guitar, pluck, electric-guitar, piano, rhodes, pad o bell.`;
   } catch (error) {
     const message =
       error instanceof Error ? error.message : 'sintaxis inválida';
@@ -131,11 +96,74 @@ export function suggestCodeLocally(
     };
   }
 
+  if (/(rhodes|piano|teclad|ep|fender)/i.test(normalized)) {
+    const preset = LOCAL_ASSISTANT_PRESETS[6];
+    return {
+      explanation:
+        'Un piano eléctrico FM (.sound("piano") o .sound("rhodes")) combinado con open hi-hat ("oh") y "shaker" da un groove Lo-Fi muy orgánico.',
+      suggestedCode: preset.code,
+      recommendedBpm: preset.bpm,
+      presetTitle: preset.title,
+    };
+  }
+
+  if (/(el[eé]ctric|distorsi|rock|metal|punk)/i.test(normalized)) {
+    const preset = LOCAL_ASSISTANT_PRESETS[5];
+    return {
+      explanation:
+        'Para un riff rock con cuerpo, electric-guitar pasa un diente de sierra por Distortion y un toque de Reverb sin necesidad de samples externos.',
+      suggestedCode: preset.code,
+      recommendedBpm: preset.bpm,
+      presetTitle: preset.title,
+    };
+  }
+
+  if (/(guitarr|guitar|pluck|cuerda|ac[uú]stic|riff)/i.test(normalized)) {
+    const preset = LOCAL_ASSISTANT_PRESETS[4];
+    return {
+      explanation:
+        'Con .sound("guitar") o .sound("pluck") Tone.PluckSynth sintetiza cuerdas pulsadas realistas en registro grave/medio como e2 g2 a2 b2.',
+      suggestedCode: preset.code,
+      recommendedBpm: preset.bpm,
+      presetTitle: preset.title,
+    };
+  }
+
+  if (/(bell|campan|xil[oó]fono|marimba|glock|cristal)/i.test(normalized)) {
+    return {
+      explanation:
+        'El timbre "bell" usa síntesis FM con armónicos brillantes ideal para melodías agudas tipo campana o xilófono junto a rimshot.',
+      suggestedCode: `// Campanas brillantes con Rimshot y Shaker
+stack(
+  sound("rim"),
+  sound("shaker"),
+  note("C5 E5 G5 B5 A4 G4 E4 D4").sound("bell")
+)`,
+      recommendedBpm: 102,
+      presetTitle: 'Melodía con Campana (Bell)',
+    };
+  }
+
+  if (/(pad|atm[oó]sfer|nube|textura|drone)/i.test(normalized)) {
+    return {
+      explanation:
+        'El timbre "pad" usa PolySynth con ataque lento, release largo y Reverb para crear acordes atmosféricos envolventes.',
+      suggestedCode: `// Pad Atmosférico — Acordes largos con Reverb
+stack(
+  sound("oh"),
+  sound("shaker"),
+  note("C4 Eb4 G4 Bb4").sound("pad")
+)`,
+      recommendedBpm: 84,
+      presetTitle: 'Pad Atmosférico',
+    };
+  }
+
   if (/(lofi|lo-fi|chill|suave|relaj|estudio)/i.test(normalized)) {
     const preset = LOCAL_ASSISTANT_PRESETS[0];
     return {
       explanation:
-        'Para un vibe Lo-Fi funciona muy bien bajar el tempo alrededor de 85–95 BPM y usar una onda sine con acordes menores suaves.',
+        'Para un vibe Lo-Fi funciona muy bien bajar el tempo alrededor de 85–95 BPM y usar piano/rhodes o sine con acordes menores suaves.',
       suggestedCode: preset.code,
       recommendedBpm: preset.bpm,
       presetTitle: preset.title,
@@ -164,7 +192,7 @@ export function suggestCodeLocally(
     };
   }
 
-  if (/(ambient|espacial|lento|melod|pad)/i.test(normalized)) {
+  if (/(ambient|espacial|lento|melod)/i.test(normalized)) {
     const preset = LOCAL_ASSISTANT_PRESETS[3];
     return {
       explanation:
@@ -175,10 +203,10 @@ export function suggestCodeLocally(
     };
   }
 
-  const fallback = LOCAL_ASSISTANT_PRESETS[1];
+  const fallback = LOCAL_ASSISTANT_PRESETS[6];
   return {
     explanation:
-      'Tip generativo: combina capas rítmicas (kick, snare, hihat) con notas musicales entre C2 y C5, y elige entre sine, triangle, sawtooth o square para moldear el carácter del sinte. Aquí tienes una sugerencia lista para probar:',
+      'Tip generativo: combina percusión (kick, snare, hihat, oh, rim, shaker) con notas entre E2 y C5 y timbres como guitar, electric-guitar, piano, rhodes, pad, bell, sine, triangle, sawtooth o square. Aquí tienes un patrón listo para probar:',
     suggestedCode: fallback.code,
     recommendedBpm: fallback.bpm,
     presetTitle: fallback.title,
@@ -195,7 +223,7 @@ export function evaluateCodeLocally(
       summary: 'El editor está vacío. Escribe un patrón para poder evaluarlo.',
       strengths: [],
       suggestions: [
-        'Comienza con sound("kick") o inserta uno de los presets rápidos.',
+        'Comienza con sound("kick") o haz clic en un timbre de la mini-guía.',
       ],
     };
   }
@@ -209,8 +237,8 @@ export function evaluateCodeLocally(
         summary: `Tu código es sintácticamente válido a ${bpm} BPM, pero no incluye comandos musicales explícitos (se reproducirá el beat base).`,
         strengths: ['Sintaxis limpia y sin errores de delimitadores.'],
         suggestions: [
-          'Agrega capas rítmicas como sound("kick"), sound("snare") y sound("hihat").',
-          'Añade una melodía o bajo con note("C4 E4 G4 A4").sound("triangle").',
+          'Agrega capas rítmicas como sound("kick"), sound("rim"), sound("oh") o sound("shaker").',
+          'Añade una melodía con note("c4 e4 g4 b4").sound("piano") o note("e2 g2 a2 b2").sound("guitar").',
         ],
       };
     }
@@ -231,9 +259,14 @@ export function evaluateCodeLocally(
     if (parsed.hasSnare) {
       score += 15;
       strengths.push('Contratiempo marcado con caja/clap (snare/cp).');
-    } else {
+    }
+    if (parsed.hasRim) {
+      score += 12;
+      strengths.push('Acento percusivo definido con rimshot (rim).');
+    }
+    if (!parsed.hasSnare && !parsed.hasRim) {
       suggestions.push(
-        'Prueba añadir sound("snare") para acentuar los tiempos 2 y 4.',
+        'Prueba añadir sound("snare") o sound("rim") para acentuar los contratiempos.',
       );
     }
 
@@ -244,16 +277,25 @@ export function evaluateCodeLocally(
           ? 'Hi-hats en semicorcheas (hh*16) con buen movimiento rítmico.'
           : 'Subdivisión constante de hi-hat.',
       );
-    } else {
+    }
+    if (parsed.hasOpenHat) {
+      score += 10;
+      strengths.push('Open hi-hat (oh) aportando aire y acentos largos.');
+    }
+    if (parsed.hasShaker) {
+      score += 10;
+      strengths.push('Shaker filtrado aportando textura orgánica.');
+    }
+    if (!parsed.hasHihat && !parsed.hasOpenHat && !parsed.hasShaker) {
       suggestions.push(
-        'Agrega sound("hihat") o sound("hh*16") para aportar brillo y groove.',
+        'Agrega sound("hihat"), sound("oh") o sound("shaker") para aportar brillo y groove.',
       );
     }
 
     if (parsed.notes.length > 0) {
       score += parsed.notes.length >= 4 ? 15 : 10;
       strengths.push(
-        `Línea melódica/armónica (${parsed.notes.length} notas) con timbre ${parsed.waveform}.`,
+        `Línea melódica/armónica (${parsed.notes.length} notas) con timbre ${parsed.instrument}.`,
       );
       if (parsed.notes.length < 4) {
         suggestions.push(
@@ -262,13 +304,13 @@ export function evaluateCodeLocally(
       }
     } else {
       suggestions.push(
-        'Añade notas como note("C3 E3 G3 B3").sound("sawtooth") para dar carácter melódico.',
+        'Añade notas como note("e2 g2 a2 b2").sound("guitar") o note("c4 e4 g4 b4").sound("piano").',
       );
     }
 
     if (suggestions.length === 0) {
       suggestions.push(
-        'Prueba experimentar cambiando el timbre (sine, triangle, sawtooth, square) o ajustando el BPM.',
+        'Prueba combinar distintos timbres (guitar, electric-guitar, piano, pad, bell, oh, rim, shaker) o ajustar el BPM.',
       );
     }
 

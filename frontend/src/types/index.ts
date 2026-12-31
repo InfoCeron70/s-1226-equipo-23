@@ -70,3 +70,13 @@ export interface RankingEntry {
   projectsCount?: number;
   rank?: number;
 }
+
+/** Preset educativo sugerido por el Asistente IA del Estudio. */
+export interface AssistantPresetItem {
+  id: string;
+  title: string;
+  description: string;
+  bpm: number;
+  code: string;
+  tag: string;
+}

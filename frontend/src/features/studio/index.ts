@@ -10,6 +10,11 @@ export { CodeEditorPanel } from './CodeEditorPanel';
 export type { CodeEditorPanelProps } from './CodeEditorPanel';
 export { ConsoleAndVisualizerPanel } from './ConsoleAndVisualizerPanel';
 export type { ConsoleAndVisualizerPanelProps } from './ConsoleAndVisualizerPanel';
+export {
+  INSTRUMENT_CHIPS,
+  insertSnippetIntoCode,
+} from './instrumentCatalog';
+export type { InstrumentChip } from './instrumentCatalog';
 export { StudioView } from './StudioView';
 export { TransportBar } from './TransportBar';
 export type { TransportBarProps } from './TransportBar';

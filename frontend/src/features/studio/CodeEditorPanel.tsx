@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { javascript } from '@codemirror/lang-javascript';
 import CodeMirror, { keymap, Prec } from '@uiw/react-codemirror';
-import { Check, Copy, FileCode2, RotateCcw } from 'lucide-react';
+import { Check, Copy, FileCode2, Music2, RotateCcw } from 'lucide-react';
 import { DEFAULT_CODE, useAppStore } from '../../store/useAppStore';
 import { codeVibeEditorTheme } from './editorTheme';
+import {
+  INSTRUMENT_CHIPS,
+  insertSnippetIntoCode,
+  type InstrumentChip,
+} from './instrumentCatalog';
 import { startStudioPlayback, type StudioLogger } from './playback';
 
 export interface CodeEditorPanelProps {
@@ -27,12 +32,17 @@ export function CodeEditorPanel({ onLog }: CodeEditorPanelProps) {
   const setCode = useAppStore((state) => state.setCode);
 
   const [copied, setCopied] = useState(false);
+  const [insertedChipId, setInsertedChipId] = useState<string | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const chipTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     return () => {
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
+      }
+      if (chipTimerRef.current !== null) {
+        window.clearTimeout(chipTimerRef.current);
       }
     };
   }, []);
@@ -78,12 +88,35 @@ export function CodeEditorPanel({ onLog }: CodeEditorPanelProps) {
     setCode(DEFAULT_CODE);
   };
 
+  const handleInsertChip = async (chip: InstrumentChip) => {
+    const nextCode = insertSnippetIntoCode(code, chip.snippet);
+    setCode(nextCode);
+
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(chip.snippet);
+      }
+    } catch {
+      // Ignorar si el navegador bloquea el portapapeles
+    }
+
+    setInsertedChipId(chip.id);
+    if (chipTimerRef.current !== null) {
+      window.clearTimeout(chipTimerRef.current);
+    }
+    chipTimerRef.current = window.setTimeout(() => {
+      setInsertedChipId(null);
+    }, 1800);
+
+    onLog?.(`✦ Insertado "${chip.label}": ${chip.snippet}`, 'info');
+  };
+
   const isDefaultCode = code === DEFAULT_CODE;
 
   return (
     <section
       aria-label="Editor de código"
-      className="daw-panel flex h-[380px] flex-col overflow-hidden lg:h-[540px]"
+      className="daw-panel flex h-[430px] flex-col overflow-hidden sm:h-[420px] lg:h-[540px]"
     >
       {/* Encabezado del editor */}
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/90 bg-zinc-900/60 px-4 py-2.5">
@@ -143,6 +176,54 @@ export function CodeEditorPanel({ onLog }: CodeEditorPanelProps) {
           placeholder="// Escribe tu patrón rítmico o melodía..."
           onChange={(value) => setCode(value)}
         />
+      </div>
+
+      {/* Mini-guía rápida de timbres e instrumentos */}
+      <div
+        aria-label="Mini-guía de instrumentos"
+        className="flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/90 bg-zinc-900/55 px-3.5 py-2"
+      >
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 inline-flex items-center gap-1 text-xs font-medium text-zinc-300">
+            <Music2 className="h-3.5 w-3.5 text-cyan-400" />
+            Timbres:
+          </span>
+
+          {INSTRUMENT_CHIPS.map((chip) => {
+            const isInserted = insertedChipId === chip.id;
+            const categoryClasses =
+              chip.category === 'melody'
+                ? 'border-cyan-400/25 hover:border-cyan-400/60 hover:bg-cyan-400/10 hover:text-cyan-200'
+                : 'border-violet-500/30 hover:border-violet-400/60 hover:bg-violet-500/15 hover:text-violet-200';
+
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                title={`${chip.hint} — ${chip.snippet}`}
+                onClick={() => void handleInsertChip(chip)}
+                className={[
+                  'rounded-md border px-2 py-0.5 font-mono text-xs transition-colors cursor-pointer',
+                  isInserted
+                    ? 'border-emerald-400/65 bg-emerald-500/15 text-emerald-200'
+                    : `bg-zinc-950/90 text-zinc-200 ${categoryClasses}`,
+                ].join(' ')}
+              >
+                {chip.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {insertedChipId && (
+          <span
+            role="status"
+            className="inline-flex items-center gap-1 text-xs font-medium text-emerald-300"
+          >
+            <Check className="h-3.5 w-3.5" />
+            Insertado
+          </span>
+        )}
       </div>
     </section>
   );

@@ -17,7 +17,13 @@ export type {
   LocalSuggestResult,
 } from './assistantFallback';
 export { audioEngine, parseCodeToPattern } from './audioEngine';
-export type { AudioParseResult, SynthWaveform } from './audioEngine';
+export type {
+  AudioParseResult,
+  ExtendedInstrument,
+  GuitarInstrument,
+  MelodyInstrument,
+  SynthWaveform,
+} from './audioEngine';
 export {
   codevibeApi,
   createProject,

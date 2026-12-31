@@ -1,4 +1,5 @@
 import type {
+  AssistantPresetItem,
   Badge,
   CodeJam,
   Project,
@@ -237,3 +238,109 @@ export const mockCreatorsRanking: RankingEntry[] = [...mockProjects]
     projectsCount: 1,
     rank: index + 1,
   }));
+
+export const mockAssistantPresets: AssistantPresetItem[] = [
+  {
+    id: 'preset-lofi',
+    title: 'Beat Lo-Fi 90 BPM',
+    tag: 'Chill · Sine',
+    description:
+      'Acordes cálidos con onda sine y percusión suave para sesiones relajadas.',
+    bpm: 90,
+    code: `// Beat Lo-Fi 90 BPM — Acordes cálidos
+stack(
+  sound("kick"),
+  sound("snare"),
+  sound("hihat"),
+  note("C4 Eb4 G4 Bb4 F3 Ab3 C4 Eb4").sound("sine")
+)`,
+  },
+  {
+    id: 'preset-synthwave',
+    title: 'Arpegio Synthwave',
+    tag: 'Retro · Sawtooth',
+    description:
+      'Arpegio brillante en escala menor con hi-hats en semicorcheas (hh*16).',
+    bpm: 118,
+    code: `// Arpegio Synthwave — Energía ochentera
+stack(
+  sound("kick"),
+  sound("snare"),
+  sound("hh*16"),
+  note("A2 C3 E3 G3 A3 E3 C3 E3").sound("sawtooth")
+)`,
+  },
+  {
+    id: 'preset-minimal-bass',
+    title: 'Bajo Minimalista',
+    tag: 'Club · Square',
+    description:
+      'Línea de bajo hipnótica con onda square y pulso firme para pista.',
+    bpm: 128,
+    code: `// Bajo Minimalista — Groove hipnótico
+stack(
+  sound("kick"),
+  sound("hihat"),
+  note("E2 E2 G2 E2 B1 D2 E2 G2").sound("square")
+)`,
+  },
+  {
+    id: 'preset-ambient-arp',
+    title: 'Textura Ambient Nocturna',
+    tag: 'Ambient · Triangle',
+    description:
+      'Melodía flotante con timbre triangle y pulso sutil sin caja agresiva.',
+    bpm: 82,
+    code: `// Textura Ambient Nocturna
+stack(
+  sound("kick"),
+  sound("hihat"),
+  note("D4 F#4 A4 C#5 A4 F#4").sound("triangle")
+)`,
+  },
+  {
+    id: 'preset-acoustic-guitar',
+    title: 'Riff de Guitarra Acústica',
+    tag: 'Guitar · Rim · Shaker',
+    description:
+      'Cuerda pulsada acústica realista con PluckSynth acompañada de rimshot y shaker suave.',
+    bpm: 108,
+    code: `// Riff de Guitarra Acústica — PluckSynth + percusión suave
+stack(
+  sound("kick"),
+  sound("rim"),
+  sound("shaker"),
+  note("e2 g2 a2 b2 e3 b2 a2 g2").sound("guitar")
+)`,
+  },
+  {
+    id: 'preset-electric-guitar',
+    title: 'Riff Guitarra Eléctrica',
+    tag: 'Electric Guitar · Rock',
+    description:
+      'Oscilador sawtooth pasando por Distortion, filtro de gabinete y Reverb sutil.',
+    bpm: 124,
+    code: `// Riff de guitarra eléctrica con distorsión y reverb
+stack(
+  sound("kick"),
+  sound("snare"),
+  sound("hh"),
+  note("e2 e2 g2 a2 b2 a2 g2 e2").sound("electric-guitar")
+)`,
+  },
+  {
+    id: 'preset-lofi-rhodes',
+    title: 'Lo-Fi Rhodes',
+    tag: 'Piano · OH · Shaker',
+    description:
+      'Acordes cálidos con piano eléctrico FM, open hi-hat (oh) y shaker.',
+    bpm: 88,
+    code: `// Lo-Fi Rhodes — Piano eléctrico cálido + oh + shaker
+stack(
+  sound("kick"),
+  sound("oh"),
+  sound("shaker"),
+  note("C4 Eb4 G4 Bb4 F3 Ab3 C4 Eb4").sound("piano")
+)`,
+  },
+];
