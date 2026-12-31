@@ -16,6 +16,32 @@ export type MelodyInstrument =
   | DarkwaveInstrument
   | VocalInstrument;
 
+export type AudioEngineMode = 'synth' | 'samples';
+export type SampleInstrumentKey =
+  | 'drums'
+  | 'piano'
+  | 'guitar'
+  | 'electric-guitar';
+export type SampleLoadState = 'idle' | 'loading' | 'loaded' | 'fallback';
+
+export interface SampleInstrumentStatus {
+  key: SampleInstrumentKey;
+  label: string;
+  state: SampleLoadState;
+  loadedCount: number;
+  totalCount: number;
+  usingFallback: boolean;
+}
+
+export interface SamplesStatusReport {
+  mode: AudioEngineMode;
+  anyLoading: boolean;
+  allReady: boolean;
+  loadedInstruments: SampleInstrumentKey[];
+  fallbackInstruments: SampleInstrumentKey[];
+  instruments: Record<SampleInstrumentKey, SampleInstrumentStatus>;
+}
+
 export interface MelodyLayer {
   instrument: MelodyInstrument;
   waveform: SynthWaveform;
@@ -25,6 +51,8 @@ export interface MelodyLayer {
 export interface AudioParseResult {
   hasKick: boolean;
   hasSnare: boolean;
+  hasAcousticSnare: boolean;
+  hasClap: boolean;
   hasDmSnare: boolean;
   hasHihat: boolean;
   hasOpenHat: boolean;
@@ -39,6 +67,56 @@ export interface AudioParseResult {
   usedFallback: boolean;
   summary: string;
 }
+
+type DrumSampleKey = 'bd' | 'sd' | 'hh' | 'oh' | 'cp' | 'rim' | 'shaker';
+
+const DRUM_SAMPLE_KEYS: readonly DrumSampleKey[] = [
+  'bd',
+  'sd',
+  'hh',
+  'oh',
+  'cp',
+  'rim',
+  'shaker',
+];
+
+const DRUM_SAMPLE_URLS: Record<DrumSampleKey, string> = {
+  bd: 'bd.mp3',
+  sd: 'sd.mp3',
+  hh: 'hh.mp3',
+  oh: 'oh.mp3',
+  cp: 'cp.mp3',
+  rim: 'rim.mp3',
+  shaker: 'shaker.mp3',
+};
+
+const PIANO_SAMPLE_URLS: Record<string, string> = {
+  C3: 'C3.mp3',
+  E3: 'E3.mp3',
+  G3: 'G3.mp3',
+  C4: 'C4.mp3',
+};
+
+const GUITAR_SAMPLE_URLS: Record<string, string> = {
+  C3: 'C3.mp3',
+  E3: 'E3.mp3',
+  G3: 'G3.mp3',
+  C4: 'C4.mp3',
+};
+
+const ELECTRIC_GUITAR_SAMPLE_URLS: Record<string, string> = {
+  E2: 'E2.mp3',
+  A2: 'A2.mp3',
+  D3: 'D3.mp3',
+  G3: 'G3.mp3',
+};
+
+const SAMPLE_INSTRUMENT_LABELS: Record<SampleInstrumentKey, string> = {
+  drums: 'batería',
+  piano: 'piano',
+  guitar: 'guitarra acústica',
+  'electric-guitar': 'guitarra eléctrica',
+};
 
 const DEFAULT_FALLBACK_NOTES = ['C4', 'E4', 'G4', 'A4'];
 const DEFAULT_GUITAR_NOTES = ['E2', 'G2', 'A2', 'B2'];
@@ -357,7 +435,9 @@ export function parseCodeToPattern(code: string): AudioParseResult {
   let hasKick = /\b(kick|bd)\b/i.test(patternCode);
   const hasDmSnare = /\bdm[-_\s]?snare\b/i.test(patternCode);
   const codeWithoutDmSnare = patternCode.replace(/\bdm[-_\s]?snare\b/gi, ' ');
-  let hasSnare = /\b(snare|sd|cp|clap)\b/i.test(codeWithoutDmSnare);
+  let hasAcousticSnare = /\b(snare|sd)\b/i.test(codeWithoutDmSnare);
+  const hasClap = /\b(cp|clap)\b/i.test(codeWithoutDmSnare);
+  let hasSnare = hasAcousticSnare || hasClap;
   let hasHihat = /\b(hihat|hi-hat|hh|hat)\b/i.test(patternCode);
   const hasOpenHat = /\b(oh|open[-_\s]?hat)\b/i.test(patternCode);
   const hasRim = /\b(rim|rimshot)\b/i.test(patternCode);
@@ -433,6 +513,7 @@ export function parseCodeToPattern(code: string): AudioParseResult {
         usedFallback = true;
         hasKick = true;
         hasSnare = true;
+        hasAcousticSnare = true;
         hasHihat = true;
       }
     }
@@ -448,7 +529,9 @@ export function parseCodeToPattern(code: string): AudioParseResult {
 
   const activeParts: string[] = [];
   if (hasKick) activeParts.push('Kick');
-  if (hasSnare) activeParts.push('Snare');
+  if (hasSnare) {
+    activeParts.push(hasClap && !hasAcousticSnare ? 'Clap' : 'Snare');
+  }
   if (hasDmSnare) activeParts.push('DM Snare');
   if (hasHihat) activeParts.push('Hi-Hat');
   if (hasOpenHat) activeParts.push('Open Hat');
@@ -474,6 +557,8 @@ export function parseCodeToPattern(code: string): AudioParseResult {
   return {
     hasKick,
     hasSnare,
+    hasAcousticSnare,
+    hasClap,
     hasDmSnare,
     hasHihat,
     hasOpenHat,
@@ -491,6 +576,50 @@ export function parseCodeToPattern(code: string): AudioParseResult {
 }
 
 class AudioEngineService {
+  private audioMode: AudioEngineMode = 'synth';
+  private samplesInitialized = false;
+  private drumPlayers: Tone.Players | null = null;
+  private pianoSampler: Tone.Sampler | null = null;
+  private guitarSampler: Tone.Sampler | null = null;
+  private electricGuitarSampler: Tone.Sampler | null = null;
+  private sampleStates: Record<SampleInstrumentKey, SampleInstrumentStatus> = {
+    drums: {
+      key: 'drums',
+      label: SAMPLE_INSTRUMENT_LABELS.drums,
+      state: 'idle',
+      loadedCount: 0,
+      totalCount: DRUM_SAMPLE_KEYS.length,
+      usingFallback: false,
+    },
+    piano: {
+      key: 'piano',
+      label: SAMPLE_INSTRUMENT_LABELS.piano,
+      state: 'idle',
+      loadedCount: 0,
+      totalCount: 4,
+      usingFallback: false,
+    },
+    guitar: {
+      key: 'guitar',
+      label: SAMPLE_INSTRUMENT_LABELS.guitar,
+      state: 'idle',
+      loadedCount: 0,
+      totalCount: 4,
+      usingFallback: false,
+    },
+    'electric-guitar': {
+      key: 'electric-guitar',
+      label: SAMPLE_INSTRUMENT_LABELS['electric-guitar'],
+      state: 'idle',
+      loadedCount: 0,
+      totalCount: 4,
+      usingFallback: false,
+    },
+  };
+  private warnedSampleKeys = new Set<SampleInstrumentKey>();
+  private sampleStatusListeners = new Set<
+    (status: SamplesStatusReport) => void
+  >();
   private masterGain: Tone.Gain | null = null;
   private analyser: Tone.Analyser | null = null;
   private kickSynth: Tone.MembraneSynth | null = null;
@@ -894,6 +1023,257 @@ class AudioEngineService {
     this.choirSynth.volume.value = -8;
   }
 
+  private emitSamplesStatus(): void {
+    if (this.sampleStatusListeners.size === 0) return;
+    const report = this.getSamplesStatus();
+    for (const listener of this.sampleStatusListeners) {
+      listener(report);
+    }
+  }
+
+  private setSampleState(
+    key: SampleInstrumentKey,
+    state: SampleLoadState,
+    loadedCount: number,
+  ): void {
+    const current = this.sampleStates[key];
+    this.sampleStates[key] = {
+      ...current,
+      state,
+      loadedCount,
+      usingFallback: state === 'fallback',
+    };
+    this.emitSamplesStatus();
+  }
+
+  private warnSampleFallbackOnce(
+    key: SampleInstrumentKey,
+    message: string,
+  ): void {
+    if (this.warnedSampleKeys.has(key)) return;
+    this.warnedSampleKeys.add(key);
+    console.warn(`[CodeVibe Audio] ${message}`);
+  }
+
+  private countLoadedDrums(): number {
+    const players = this.drumPlayers;
+    if (!players) return 0;
+
+    let loaded = 0;
+    for (const key of DRUM_SAMPLE_KEYS) {
+      if (!players.has(key)) continue;
+      try {
+        if (players.player(key).loaded) {
+          loaded += 1;
+        }
+      } catch {
+        // Ignorar buffers aún no decodificados
+      }
+    }
+    return loaded;
+  }
+
+  private createInstrumentSampler(
+    key: Exclude<SampleInstrumentKey, 'drums'>,
+    urls: Record<string, string>,
+    baseUrl: string,
+    destination: Tone.ToneAudioNode,
+    volumeDb: number,
+    attack: number,
+    release: number,
+  ): Tone.Sampler {
+    const totalCount = Object.keys(urls).length;
+    this.setSampleState(key, 'loading', 0);
+
+    const sampler = new Tone.Sampler({
+      urls,
+      baseUrl,
+      attack,
+      release,
+      onload: () => {
+        this.setSampleState(key, 'loaded', totalCount);
+      },
+      onerror: (error) => {
+        this.warnSampleFallbackOnce(
+          key,
+          `Muestras de ${SAMPLE_INSTRUMENT_LABELS[key]} no disponibles en ${baseUrl} (${error.message}); usando fallback sintetizado.`,
+        );
+        this.setSampleState(key, 'fallback', 0);
+      },
+    }).connect(destination);
+    sampler.volume.value = volumeDb;
+    return sampler;
+  }
+
+  private ensureSamplesLoaded(): void {
+    this.ensureAudioGraph();
+    if (this.samplesInitialized || !this.masterGain) {
+      return;
+    }
+
+    this.samplesInitialized = true;
+    this.setSampleState('drums', 'loading', 0);
+
+    this.drumPlayers = new Tone.Players({
+      urls: DRUM_SAMPLE_URLS,
+      baseUrl: '/samples/drums/',
+      onload: () => {
+        const loadedCount = this.countLoadedDrums();
+        this.setSampleState(
+          'drums',
+          loadedCount === DRUM_SAMPLE_KEYS.length ? 'loaded' : 'fallback',
+          loadedCount,
+        );
+      },
+      onerror: (error) => {
+        const loadedCount = this.countLoadedDrums();
+        this.warnSampleFallbackOnce(
+          'drums',
+          `Faltan muestras .mp3 en /samples/drums/ (${error.message}); usando sintetizadores de batería como fallback.`,
+        );
+        this.setSampleState('drums', 'fallback', loadedCount);
+      },
+    }).connect(this.masterGain);
+    this.drumPlayers.volume.value = -4;
+
+    this.pianoSampler = this.createInstrumentSampler(
+      'piano',
+      PIANO_SAMPLE_URLS,
+      '/samples/piano/',
+      this.pianoFilter ?? this.masterGain,
+      -6,
+      0.005,
+      0.5,
+    );
+
+    this.guitarSampler = this.createInstrumentSampler(
+      'guitar',
+      GUITAR_SAMPLE_URLS,
+      '/samples/guitar/',
+      this.masterGain,
+      -5,
+      0.004,
+      0.45,
+    );
+
+    this.electricGuitarSampler = this.createInstrumentSampler(
+      'electric-guitar',
+      ELECTRIC_GUITAR_SAMPLE_URLS,
+      '/samples/electric-guitar/',
+      this.electricCabinetFilter ?? this.masterGain,
+      -6,
+      0.004,
+      0.4,
+    );
+  }
+
+  setAudioMode(mode: AudioEngineMode): void {
+    this.audioMode = mode;
+    if (mode === 'samples') {
+      this.ensureSamplesLoaded();
+    }
+    this.emitSamplesStatus();
+  }
+
+  getAudioMode(): AudioEngineMode {
+    return this.audioMode;
+  }
+
+  getSamplesStatus(): SamplesStatusReport {
+    const drumsLoaded = this.drumPlayers
+      ? this.countLoadedDrums()
+      : this.sampleStates.drums.loadedCount;
+
+    const instruments: Record<SampleInstrumentKey, SampleInstrumentStatus> = {
+      drums: {
+        ...this.sampleStates.drums,
+        loadedCount: drumsLoaded,
+      },
+      piano: { ...this.sampleStates.piano },
+      guitar: { ...this.sampleStates.guitar },
+      'electric-guitar': { ...this.sampleStates['electric-guitar'] },
+    };
+
+    const list = Object.values(instruments);
+    const loadedInstruments = list
+      .filter((item) => item.state === 'loaded')
+      .map((item) => item.key);
+    const fallbackInstruments = list
+      .filter((item) => item.usingFallback)
+      .map((item) => item.key);
+    const anyLoading = list.some((item) => item.state === 'loading');
+
+    return {
+      mode: this.audioMode,
+      anyLoading,
+      allReady:
+        list.length > 0 && loadedInstruments.length === list.length && !anyLoading,
+      loadedInstruments,
+      fallbackInstruments,
+      instruments,
+    };
+  }
+
+  subscribeSamplesStatus(
+    listener: (status: SamplesStatusReport) => void,
+  ): () => void {
+    this.sampleStatusListeners.add(listener);
+    return () => {
+      this.sampleStatusListeners.delete(listener);
+    };
+  }
+
+  private triggerDrumLayer(
+    sampleKey: DrumSampleKey,
+    time: number,
+    synthFallback: () => void,
+  ): void {
+    if (this.audioMode === 'samples' && this.drumPlayers?.has(sampleKey)) {
+      try {
+        const player = this.drumPlayers.player(sampleKey);
+        if (player.loaded) {
+          player.start(time);
+          return;
+        }
+      } catch (error) {
+        this.warnSampleFallbackOnce(
+          'drums',
+          `No se pudo disparar el sample "${sampleKey}", usando sintetizador: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+
+    synthFallback();
+  }
+
+  private triggerSamplerOrSynth(
+    sampleKey: Exclude<SampleInstrumentKey, 'drums'>,
+    sampler: Tone.Sampler | null,
+    duration: '8n' | '4n' | '16n.',
+    time: number,
+    note: string,
+    synthFallback: () => void,
+  ): void {
+    if (
+      this.audioMode === 'samples' &&
+      this.sampleStates[sampleKey].state === 'loaded' &&
+      sampler &&
+      sampler.loaded
+    ) {
+      try {
+        sampler.triggerAttackRelease(note, duration, time);
+        return;
+      } catch (error) {
+        this.warnSampleFallbackOnce(
+          sampleKey,
+          `No se pudo reproducir el sampler "${sampleKey}", usando fallback sintetizado: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+
+    synthFallback();
+  }
+
   private getSpeechSynthesis(): SpeechSynthesis | null {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
       return null;
@@ -977,21 +1357,46 @@ class AudioEngineService {
       case 'guitar':
       case 'pluck': {
         const guitar = this.guitarSynth;
-        return guitar ? (time, note) => guitar.triggerAttack(note, time) : null;
+        return (time, note) =>
+          this.triggerSamplerOrSynth(
+            'guitar',
+            this.guitarSampler,
+            '8n',
+            time,
+            note,
+            () => {
+              guitar?.triggerAttack(note, time);
+            },
+          );
       }
       case 'electric-guitar': {
         const electricGuitar = this.electricGuitarSynth;
-        return electricGuitar
-          ? (time, note) =>
-              electricGuitar.triggerAttackRelease(note, '16n.', time)
-          : null;
+        return (time, note) =>
+          this.triggerSamplerOrSynth(
+            'electric-guitar',
+            this.electricGuitarSampler,
+            '8n',
+            time,
+            note,
+            () => {
+              electricGuitar?.triggerAttackRelease(note, '16n.', time);
+            },
+          );
       }
       case 'piano':
       case 'rhodes': {
         const piano = this.pianoSynth;
-        return piano
-          ? (time, note) => piano.triggerAttackRelease(note, '8n', time)
-          : null;
+        return (time, note) =>
+          this.triggerSamplerOrSynth(
+            'piano',
+            this.pianoSampler,
+            '8n',
+            time,
+            note,
+            () => {
+              piano?.triggerAttackRelease(note, '8n', time);
+            },
+          );
       }
       case 'pad': {
         const pad = this.padSynth;
@@ -1050,6 +1455,10 @@ class AudioEngineService {
     await Tone.start();
     this.ensureAudioGraph();
     this.stop();
+    if (this.audioMode === 'samples') {
+      // Inicia descarga en segundo plano sin bloquear el arranque del transporte
+      this.ensureSamplesLoaded();
+    }
     await this.awaitRequiredReverbs(parsed);
 
     const transport = Tone.getTransport();
@@ -1058,14 +1467,29 @@ class AudioEngineService {
     if (parsed.hasKick && this.kickSynth) {
       const kick = this.kickSynth;
       this.addBinarySequence([1, 0, 1, 0, 1, 0, 1, 0], '8n', (time) =>
-        kick.triggerAttackRelease('C1', '8n', time),
+        this.triggerDrumLayer('bd', time, () =>
+          kick.triggerAttackRelease('C1', '8n', time),
+        ),
       );
     }
 
-    if (parsed.hasSnare && this.snareSynth) {
+    if (parsed.hasAcousticSnare && this.snareSynth) {
       const snare = this.snareSynth;
       this.addBinarySequence([0, 0, 1, 0, 0, 0, 1, 0], '8n', (time) =>
-        snare.triggerAttackRelease('16n', time),
+        this.triggerDrumLayer('sd', time, () =>
+          snare.triggerAttackRelease('16n', time),
+        ),
+      );
+    }
+
+    if (parsed.hasClap && this.snareSynth) {
+      const snare = this.snareSynth;
+      this.addBinarySequence([0, 0, 1, 0, 0, 0, 1, 0], '8n', (time) =>
+        this.triggerDrumLayer('cp', time, () => {
+          if (!parsed.hasAcousticSnare) {
+            snare.triggerAttackRelease('16n', time);
+          }
+        }),
       );
     }
 
@@ -1083,28 +1507,36 @@ class AudioEngineService {
           ? [1, 1, 1, 1, 1, 1, 1, 1]
           : [1, 1, 1, 1];
       this.addBinarySequence(pattern, parsed.hihatSubdivision, (time) =>
-        hihat.triggerAttackRelease('32n', time),
+        this.triggerDrumLayer('hh', time, () =>
+          hihat.triggerAttackRelease('32n', time),
+        ),
       );
     }
 
     if (parsed.hasOpenHat && this.openHatSynth) {
       const openHat = this.openHatSynth;
       this.addBinarySequence([0, 1, 0, 1, 0, 1, 0, 1], '8n', (time) =>
-        openHat.triggerAttackRelease('8n', time),
+        this.triggerDrumLayer('oh', time, () =>
+          openHat.triggerAttackRelease('8n', time),
+        ),
       );
     }
 
     if (parsed.hasRim && this.rimSynth) {
       const rim = this.rimSynth;
       this.addBinarySequence([0, 0, 1, 0, 0, 1, 0, 0], '8n', (time) =>
-        rim.triggerAttackRelease('F4', '32n', time),
+        this.triggerDrumLayer('rim', time, () =>
+          rim.triggerAttackRelease('F4', '32n', time),
+        ),
       );
     }
 
     if (parsed.hasShaker && this.shakerSynth) {
       const shaker = this.shakerSynth;
       this.addBinarySequence([1, 0, 1, 1, 1, 0, 1, 1], '16n', (time) =>
-        shaker.triggerAttackRelease('32n', time),
+        this.triggerDrumLayer('shaker', time, () =>
+          shaker.triggerAttackRelease('32n', time),
+        ),
       );
     }
 
@@ -1162,6 +1594,10 @@ class AudioEngineService {
     Tone.getDraw().cancel(0);
     this.clearSequences();
     this.cancelSpeech();
+    this.drumPlayers?.stopAll();
+    this.pianoSampler?.releaseAll();
+    this.guitarSampler?.releaseAll();
+    this.electricGuitarSampler?.releaseAll();
     this.melodySynth?.releaseAll();
     this.pianoSynth?.releaseAll();
     this.padSynth?.releaseAll();

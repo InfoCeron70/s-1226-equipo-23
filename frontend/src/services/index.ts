@@ -18,12 +18,17 @@ export type {
 } from './assistantFallback';
 export { audioEngine, parseCodeToPattern } from './audioEngine';
 export type {
+  AudioEngineMode,
   AudioParseResult,
   DarkwaveInstrument,
   ExtendedInstrument,
   GuitarInstrument,
   MelodyInstrument,
   MelodyLayer,
+  SampleInstrumentKey,
+  SampleInstrumentStatus,
+  SampleLoadState,
+  SamplesStatusReport,
   SynthWaveform,
   VocalInstrument,
 } from './audioEngine';

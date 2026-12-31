@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import {
+  AudioWaveform,
   Check,
+  Disc3,
+  Info,
   Lock,
   Minus,
   Pause,
@@ -13,7 +16,11 @@ import {
   X,
 } from 'lucide-react';
 import { codevibeApi } from '../../services';
-import { audioEngine } from '../../services/audioEngine';
+import {
+  audioEngine,
+  type AudioEngineMode,
+  type SamplesStatusReport,
+} from '../../services/audioEngine';
 import { MAX_BPM, MIN_BPM, useAppStore } from '../../store/useAppStore';
 import { canSaveOrLike } from '../../utils/permissions';
 import {
@@ -45,14 +52,28 @@ export function TransportBar({
   const [isSaveFormOpen, setIsSaveFormOpen] = useState(false);
   const [projectTitle, setProjectTitle] = useState('');
   const [isSavingProject, setIsSavingProject] = useState(false);
+  const [audioMode, setAudioMode] = useState<AudioEngineMode>(() =>
+    audioEngine.getAudioMode(),
+  );
+  const [samplesStatus, setSamplesStatus] = useState<SamplesStatusReport>(() =>
+    audioEngine.getSamplesStatus(),
+  );
+  const [isModeTooltipOpen, setIsModeTooltipOpen] = useState(false);
+  const [isFallbackNoticeDismissed, setIsFallbackNoticeDismissed] =
+    useState(false);
 
   const bpmLogTimerRef = useRef<number | null>(null);
   const lastLoggedBpmRef = useRef(bpm);
+  const modeTooltipId = useId();
 
   const canSave = canSaveOrLike(currentUser);
 
   useEffect(() => {
+    const unsubscribe = audioEngine.subscribeSamplesStatus((nextStatus) => {
+      setSamplesStatus(nextStatus);
+    });
     return () => {
+      unsubscribe();
       if (bpmLogTimerRef.current !== null) {
         window.clearTimeout(bpmLogTimerRef.current);
       }
@@ -165,6 +186,30 @@ export function TransportBar({
     }
   };
 
+  const handleAudioModeChange = (nextMode: AudioEngineMode) => {
+    if (nextMode === audioMode) return;
+    audioEngine.setAudioMode(nextMode);
+    setAudioMode(nextMode);
+    setSamplesStatus(audioEngine.getSamplesStatus());
+    setIsFallbackNoticeDismissed(false);
+
+    if (nextMode === 'samples') {
+      onLog?.(
+        '♪ Modo Real MP3 activado: cargando muestras en /samples/ (fallback sintetizado automático si faltan archivos).',
+        'info',
+      );
+    } else {
+      onLog?.('♪ Modo Synth activado: síntesis pura en Tone.js.', 'info');
+    }
+  };
+
+  const fallbackLabels = samplesStatus.fallbackInstruments.map(
+    (key) => samplesStatus.instruments[key].label,
+  );
+  const loadedLabels = samplesStatus.loadedInstruments.map(
+    (key) => samplesStatus.instruments[key].label,
+  );
+
   return (
     <div className="space-y-2.5">
       <div className="daw-panel relative flex flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -270,6 +315,83 @@ export function TransportBar({
               className="hidden w-24 cursor-pointer accent-cyan-400 sm:block"
             />
           </div>
+
+          {/* Selector híbrido Synth | Real MP3 */}
+          <div
+            className="relative"
+            onMouseEnter={() => setIsModeTooltipOpen(true)}
+            onMouseLeave={() => setIsModeTooltipOpen(false)}
+          >
+            <div
+              role="group"
+              aria-label="Modo del motor de audio"
+              aria-describedby={isModeTooltipOpen ? modeTooltipId : undefined}
+              className="inline-flex items-center rounded-lg border border-zinc-800 bg-zinc-950/90 p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={audioMode === 'synth'}
+                onFocus={() => setIsModeTooltipOpen(true)}
+                onBlur={() => setIsModeTooltipOpen(false)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setIsModeTooltipOpen(false);
+                }}
+                onClick={() => handleAudioModeChange('synth')}
+                className={[
+                  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer',
+                  audioMode === 'synth'
+                    ? 'bg-cyan-400/20 text-cyan-200 shadow-[0_0_12px_rgb(34_211_238_/_0.18)]'
+                    : 'text-zinc-400 hover:text-zinc-200',
+                ].join(' ')}
+              >
+                <AudioWaveform className="h-3.5 w-3.5" />
+                <span>Synth</span>
+              </button>
+
+              <button
+                type="button"
+                aria-pressed={audioMode === 'samples'}
+                onFocus={() => setIsModeTooltipOpen(true)}
+                onBlur={() => setIsModeTooltipOpen(false)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setIsModeTooltipOpen(false);
+                }}
+                onClick={() => handleAudioModeChange('samples')}
+                className={[
+                  'inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer',
+                  audioMode === 'samples'
+                    ? 'bg-emerald-500/20 text-emerald-200 shadow-[0_0_12px_rgb(16_185_129_/_0.18)]'
+                    : 'text-zinc-400 hover:text-zinc-200',
+                ].join(' ')}
+              >
+                <Disc3 className="h-3.5 w-3.5" />
+                <span>Real MP3</span>
+              </button>
+            </div>
+
+            {isModeTooltipOpen && (
+              <div
+                id={modeTooltipId}
+                role="tooltip"
+                className="pointer-events-none absolute top-full left-0 z-30 mt-2 w-72 rounded-xl border border-zinc-700/90 bg-zinc-950/95 p-3 text-xs leading-relaxed text-zinc-200 shadow-[0_14px_34px_rgb(0_0_0_/_0.7)] backdrop-blur-md"
+              >
+                <p className="font-semibold text-zinc-100">
+                  Motor híbrido Synth | Real MP3
+                </p>
+                <p className="mt-1 text-zinc-300">
+                  <strong className="text-cyan-300">Synth:</strong> síntesis pura
+                  Tone.js sin descargas.
+                </p>
+                <p className="mt-0.5 text-zinc-300">
+                  <strong className="text-emerald-300">Real MP3:</strong> usa
+                  muestras de{' '}
+                  <code className="font-mono text-zinc-100">/samples/</code> para
+                  batería, piano y guitarras, con fallback automático si falta
+                  algún archivo.
+                </p>
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Estado, Guardar proyecto y Asistente IA */}
@@ -340,6 +462,71 @@ export function TransportBar({
           </button>
         </div>
       </div>
+
+      {/* Aviso sutil cuando Real MP3 usa fallback sintetizado o está cargando */}
+      {audioMode === 'samples' &&
+        !isFallbackNoticeDismissed &&
+        (samplesStatus.anyLoading ||
+          fallbackLabels.length > 0 ||
+          samplesStatus.allReady) && (
+          <div
+            role="status"
+            className={[
+              'daw-panel flex items-center justify-between gap-3 px-3.5 py-2 text-xs',
+              samplesStatus.allReady
+                ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+                : samplesStatus.anyLoading
+                  ? 'border-cyan-400/35 bg-cyan-400/10 text-cyan-200'
+                  : 'border-amber-500/35 bg-amber-500/10 text-amber-200',
+            ].join(' ')}
+          >
+            <div className="flex items-start gap-2 sm:items-center">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 sm:mt-0" />
+              <span>
+                {samplesStatus.anyLoading ? (
+                  <>
+                    <strong>Modo Real MP3:</strong> verificando archivos{' '}
+                    <code className="font-mono">.mp3</code> en{' '}
+                    <code className="font-mono">/samples/</code> (sintetizador
+                    activo mientras carga).
+                  </>
+                ) : fallbackLabels.length > 0 ? (
+                  <>
+                    <strong>Modo Real MP3:</strong> faltan archivos{' '}
+                    <code className="font-mono">.mp3</code> en{' '}
+                    <code className="font-mono">/samples/</code>; usando
+                    fallback sintetizado para{' '}
+                    <strong>{fallbackLabels.join(', ')}</strong>.
+                    {loadedLabels.length > 0 && (
+                      <>
+                        {' '}
+                        Muestras cargadas:{' '}
+                        <strong>{loadedLabels.join(', ')}</strong>.
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <strong>Modo Real MP3 activo:</strong> muestras{' '}
+                    <code className="font-mono">.mp3</code> cargadas para{' '}
+                    <strong>{loadedLabels.join(', ')}</strong>.
+                  </>
+                )}
+              </span>
+            </div>
+
+            {!samplesStatus.anyLoading && (
+              <button
+                type="button"
+                onClick={() => setIsFallbackNoticeDismissed(true)}
+                aria-label="Ocultar aviso de muestras"
+                className="rounded p-1 opacity-80 transition-opacity hover:opacity-100 cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        )}
 
       {/* Barra compacta para guardar proyecto (solo usuarios autenticados) */}
       {canSave && isSaveFormOpen && (
