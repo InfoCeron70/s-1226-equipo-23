@@ -1,7 +1,16 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { javascript } from '@codemirror/lang-javascript';
 import CodeMirror, { keymap, Prec } from '@uiw/react-codemirror';
-import { Check, Copy, Cpu, FileCode2, Music2, RotateCcw, X } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  Cpu,
+  FileCode2,
+  Music2,
+  RotateCcw,
+  Share2,
+  X,
+} from 'lucide-react';
 import { DEFAULT_CODE, useAppStore } from '../../store/useAppStore';
 import { codeVibeEditorTheme } from './editorTheme';
 import {
@@ -11,6 +20,7 @@ import {
   type InstrumentChip,
 } from './instrumentCatalog';
 import { startStudioPlayback, type StudioLogger } from './playback';
+import { buildShareUrl, decodeCodeFromUrlParam } from './shareUrl';
 
 export interface CodeEditorPanelProps {
   onLog?: StudioLogger;
@@ -175,11 +185,14 @@ export function CodeEditorPanel({ onLog }: CodeEditorPanelProps) {
   const setCode = useAppStore((state) => state.setCode);
 
   const [copied, setCopied] = useState(false);
+  const [shareCopied, setShareCopied] = useState(false);
   const [insertedChipId, setInsertedChipId] = useState<string | null>(null);
   const [selectedChip, setSelectedChip] = useState<InstrumentChip | null>(null);
   const [tooltip, setTooltip] = useState<TooltipState | null>(null);
   const copyTimerRef = useRef<number | null>(null);
+  const shareTimerRef = useRef<number | null>(null);
   const chipTimerRef = useRef<number | null>(null);
+  const handledShareParamRef = useRef<string | null>(null);
   const timbresBarRef = useRef<HTMLDivElement | null>(null);
   const tooltipId = useId();
 
@@ -188,11 +201,29 @@ export function CodeEditorPanel({ onLog }: CodeEditorPanelProps) {
       if (copyTimerRef.current !== null) {
         window.clearTimeout(copyTimerRef.current);
       }
+      if (shareTimerRef.current !== null) {
+        window.clearTimeout(shareTimerRef.current);
+      }
       if (chipTimerRef.current !== null) {
         window.clearTimeout(chipTimerRef.current);
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const codeParam = new URLSearchParams(window.location.search).get('code');
+    if (!codeParam || handledShareParamRef.current === codeParam) {
+      return;
+    }
+    handledShareParamRef.current = codeParam;
+
+    const decoded = decodeCodeFromUrlParam(codeParam);
+    if (decoded && decoded.trim().length > 0) {
+      setCode(decoded);
+      onLog?.('✦ Beat cargado desde enlace compartido.', 'info');
+    }
+  }, [setCode, onLog]);
 
   const extensions = useMemo(
     () => [
@@ -228,6 +259,30 @@ export function CodeEditorPanel({ onLog }: CodeEditorPanelProps) {
       }, 2000);
     } catch {
       setCopied(false);
+    }
+  };
+
+  const handleShare = async () => {
+    const shareUrl = buildShareUrl(code);
+    try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error('Clipboard API no disponible.');
+      }
+      await navigator.clipboard.writeText(shareUrl);
+      setShareCopied(true);
+      if (shareTimerRef.current !== null) {
+        window.clearTimeout(shareTimerRef.current);
+      }
+      shareTimerRef.current = window.setTimeout(() => {
+        setShareCopied(false);
+      }, 2200);
+      onLog?.('✦ Enlace para compartir copiado al portapapeles.', 'info');
+    } catch {
+      setShareCopied(false);
+      onLog?.(
+        '✖ No se pudo copiar el enlace compartido al portapapeles.',
+        'error',
+      );
     }
   };
 
@@ -304,7 +359,7 @@ export function CodeEditorPanel({ onLog }: CodeEditorPanelProps) {
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleCopy}
@@ -319,6 +374,30 @@ export function CodeEditorPanel({ onLog }: CodeEditorPanelProps) {
               <>
                 <Copy className="h-3.5 w-3.5" />
                 <span>Copiar</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleShare()}
+            title="Generar enlace compartible del beat actual (?code=...)"
+            className={[
+              'inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer',
+              shareCopied
+                ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300'
+                : 'border-zinc-700 bg-zinc-950/90 text-zinc-200 hover:border-emerald-400/50 hover:text-emerald-300',
+            ].join(' ')}
+          >
+            {shareCopied ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
+                <span>¡Link copiado!</span>
+              </>
+            ) : (
+              <>
+                <Share2 className="h-3.5 w-3.5" />
+                <span>Compartir</span>
               </>
             )}
           </button>

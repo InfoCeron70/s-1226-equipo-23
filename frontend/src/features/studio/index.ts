@@ -18,6 +18,11 @@ export type {
   InstrumentCategory,
   InstrumentChip,
 } from './instrumentCatalog';
+export {
+  buildShareUrl,
+  decodeCodeFromUrlParam,
+  encodeCodeToUrlParam,
+} from './shareUrl';
 export { StudioView } from './StudioView';
 export { TransportBar } from './TransportBar';
 export type { TransportBarProps } from './TransportBar';
