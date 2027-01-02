@@ -97,6 +97,18 @@ const PIANO_SAMPLE_URLS: Record<string, string> = {
   C4: 'C4.mp3',
 };
 
+const PIANO_CDN_BASE_URL = 'https://tonejs.github.io/audio/salamander/';
+const PIANO_CDN_SAMPLE_URLS: Record<string, string> = {
+  C3: 'C3.mp3',
+  'D#3': 'Ds3.mp3',
+  'F#3': 'Fs3.mp3',
+  A3: 'A3.mp3',
+  C4: 'C4.mp3',
+  'D#4': 'Ds4.mp3',
+  'F#4': 'Fs4.mp3',
+  A4: 'A4.mp3',
+};
+
 const GUITAR_SAMPLE_URLS: Record<string, string> = {
   C3: 'C3.mp3',
   E3: 'E3.mp3',
@@ -1035,12 +1047,14 @@ class AudioEngineService {
     key: SampleInstrumentKey,
     state: SampleLoadState,
     loadedCount: number,
+    totalCount?: number,
   ): void {
     const current = this.sampleStates[key];
     this.sampleStates[key] = {
       ...current,
       state,
       loadedCount,
+      totalCount: totalCount ?? current.totalCount,
       usingFallback: state === 'fallback',
     };
     this.emitSamplesStatus();
@@ -1083,7 +1097,7 @@ class AudioEngineService {
     release: number,
   ): Tone.Sampler {
     const totalCount = Object.keys(urls).length;
-    this.setSampleState(key, 'loading', 0);
+    this.setSampleState(key, 'loading', 0, totalCount);
 
     const sampler = new Tone.Sampler({
       urls,
@@ -1091,18 +1105,74 @@ class AudioEngineService {
       attack,
       release,
       onload: () => {
-        this.setSampleState(key, 'loaded', totalCount);
+        this.setSampleState(key, 'loaded', totalCount, totalCount);
       },
       onerror: (error) => {
         this.warnSampleFallbackOnce(
           key,
           `Muestras de ${SAMPLE_INSTRUMENT_LABELS[key]} no disponibles en ${baseUrl} (${error.message}); usando fallback sintetizado.`,
         );
-        this.setSampleState(key, 'fallback', 0);
+        this.setSampleState(key, 'fallback', 0, totalCount);
       },
     }).connect(destination);
     sampler.volume.value = volumeDb;
     return sampler;
+  }
+
+  private loadPianoFromCdn(destination: Tone.ToneAudioNode): void {
+    const cdnTotal = Object.keys(PIANO_CDN_SAMPLE_URLS).length;
+    let cdnFailed = false;
+
+    this.setSampleState('piano', 'loading', 0, cdnTotal);
+
+    const cdnSampler = new Tone.Sampler({
+      urls: PIANO_CDN_SAMPLE_URLS,
+      baseUrl: PIANO_CDN_BASE_URL,
+      attack: 0.005,
+      release: 0.5,
+      onload: () => {
+        if (this.pianoSampler !== cdnSampler || cdnFailed) return;
+        this.setSampleState('piano', 'loaded', cdnTotal, cdnTotal);
+      },
+      onerror: (error) => {
+        if (this.pianoSampler !== cdnSampler || cdnFailed) return;
+        cdnFailed = true;
+        this.warnSampleFallbackOnce(
+          'piano',
+          `Muestras de piano no disponibles ni en /samples/piano/ ni en CDN Salamander (${error.message}); usando fallback sintetizado.`,
+        );
+        this.setSampleState('piano', 'fallback', 0, cdnTotal);
+      },
+    }).connect(destination);
+    cdnSampler.volume.value = -6;
+    this.pianoSampler = cdnSampler;
+  }
+
+  private loadPianoSampler(destination: Tone.ToneAudioNode): void {
+    const localTotal = Object.keys(PIANO_SAMPLE_URLS).length;
+    let cdnFallbackTriggered = false;
+
+    this.setSampleState('piano', 'loading', 0, localTotal);
+
+    const localSampler = new Tone.Sampler({
+      urls: PIANO_SAMPLE_URLS,
+      baseUrl: '/samples/piano/',
+      attack: 0.005,
+      release: 0.5,
+      onload: () => {
+        if (this.pianoSampler !== localSampler) return;
+        this.setSampleState('piano', 'loaded', localTotal, localTotal);
+      },
+      onerror: () => {
+        if (cdnFallbackTriggered || this.pianoSampler !== localSampler) return;
+        cdnFallbackTriggered = true;
+        localSampler.dispose();
+        // Si faltan muestras locales en /samples/piano/, intenta Salamander Grand Piano desde CDN.
+        this.loadPianoFromCdn(destination);
+      },
+    }).connect(destination);
+    localSampler.volume.value = -6;
+    this.pianoSampler = localSampler;
   }
 
   private ensureSamplesLoaded(): void {
@@ -1136,15 +1206,7 @@ class AudioEngineService {
     }).connect(this.masterGain);
     this.drumPlayers.volume.value = -4;
 
-    this.pianoSampler = this.createInstrumentSampler(
-      'piano',
-      PIANO_SAMPLE_URLS,
-      '/samples/piano/',
-      this.pianoFilter ?? this.masterGain,
-      -6,
-      0.005,
-      0.5,
-    );
+    this.loadPianoSampler(this.pianoFilter ?? this.masterGain);
 
     this.guitarSampler = this.createInstrumentSampler(
       'guitar',
