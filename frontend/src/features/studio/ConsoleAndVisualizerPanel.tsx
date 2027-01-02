@@ -121,19 +121,83 @@ const HARMONIC_INSTRUMENTS = new Set([
   'dm-brass',
 ]);
 
+interface ParsedMusicalNote {
+  letter: string;
+  accidentalGlyph: '' | '♯' | '♭';
+  octave: number;
+}
+
+const SPANISH_NOTE_NAMES: Record<string, string> = {
+  C: 'Do',
+  D: 'Re',
+  E: 'Mi',
+  F: 'Fa',
+  G: 'Sol',
+  A: 'La',
+  B: 'Si',
+};
+
+const NON_PITCH_DESCRIPTIONS: Record<string, string> = {
+  BD: 'Bombo',
+  SD: 'Caja / Snare',
+  CP: 'Aplauso / Clap',
+  HH: 'Hi-Hat',
+  OH: 'Hi-Hat abierto',
+  RIM: 'Aro / Rim',
+  SHK: 'Shaker',
+  VOX: 'Voz sintetizada',
+};
+
+function parseMusicalNoteToken(note: string): ParsedMusicalNote | null {
+  const match = /^([A-Ga-g])(#|b)?([0-8])$/.exec(note.trim());
+  if (!match) {
+    return null;
+  }
+  const [, rawLetter, accidental, rawOctave] = match;
+  return {
+    letter: rawLetter.toUpperCase(),
+    accidentalGlyph: accidental === '#' ? '♯' : accidental === 'b' ? '♭' : '',
+    octave: Number(rawOctave),
+  };
+}
+
+function getOctaveRegister(octave: number): string {
+  if (octave <= 2) return 'grave';
+  if (octave <= 4) return 'media';
+  return 'aguda';
+}
+
 /**
  * Convierte alteraciones musicales (# / b) en glifos tipográficos reales (♯ / ♭)
  * únicamente para su visualización en el Monitor de Notas.
  */
 function formatMusicalNote(note: string): string {
-  const match = /^([A-Ga-g])(#|b)?([0-8])$/.exec(note.trim());
-  if (!match) {
+  const parsed = parseMusicalNoteToken(note);
+  if (!parsed) {
     return note;
   }
-  const [, letter, accidental, octave] = match;
-  const formattedAccidental =
-    accidental === '#' ? '♯' : accidental === 'b' ? '♭' : '';
-  return `${letter.toUpperCase()}${formattedAccidental}${octave}`;
+  return `${parsed.letter}${parsed.accidentalGlyph}${parsed.octave}`;
+}
+
+/**
+ * Traduce notación americana y eventos de percusión/voz a una descripción
+ * didáctica en español con registro de octava.
+ */
+function describeMusicalNote(note: string): string {
+  const normalized = note.trim().toUpperCase();
+  const nonPitchLabel = NON_PITCH_DESCRIPTIONS[normalized];
+  if (nonPitchLabel) {
+    return nonPitchLabel;
+  }
+
+  const parsed = parseMusicalNoteToken(note);
+  if (!parsed) {
+    return normalized;
+  }
+
+  const spanishName = SPANISH_NOTE_NAMES[parsed.letter] ?? parsed.letter;
+  const register = getOctaveRegister(parsed.octave);
+  return `${spanishName}${parsed.accidentalGlyph} ${register} · oct. ${parsed.octave}`;
 }
 
 function NoteEventGlyph({ active }: { active: ActiveNoteEvent | null }) {
@@ -194,6 +258,7 @@ function LiveNoteMonitorView({
   isPlaying: boolean;
 }) {
   const displayNote = active ? formatMusicalNote(active.note) : '—';
+  const noteDescription = active ? describeMusicalNote(active.note) : null;
 
   return (
     <div
@@ -202,8 +267,13 @@ function LiveNoteMonitorView({
     >
       <div className="flex items-center gap-3">
         <div
+          title={
+            active
+              ? `${displayNote} (${noteDescription}) · ${active.instrument}`
+              : 'Monitor de notas en reposo'
+          }
           className={[
-            'flex h-11 min-w-16 items-center justify-center gap-1.5 rounded-lg border px-3 font-mono text-xl font-bold tracking-tight transition-colors',
+            'flex h-12 min-w-16 items-center justify-center gap-1.5 rounded-lg border px-3 font-mono text-xl font-bold tracking-tight transition-colors',
             active
               ? 'border-cyan-400/50 bg-cyan-400/10 text-cyan-200 shadow-[0_0_14px_rgb(34_211_238_/_0.18)]'
               : 'border-zinc-800 bg-zinc-950 text-zinc-400',
@@ -225,6 +295,9 @@ function LiveNoteMonitorView({
           >
             {active ? active.instrument : 'Standby'}
           </p>
+          <p className="truncate text-xs text-zinc-400">
+            {noteDescription ?? 'Esperando reproducción'}
+          </p>
         </div>
       </div>
 
@@ -240,11 +313,12 @@ function LiveNoteMonitorView({
           history.map((item, idx) => {
             const isLatest = idx === history.length - 1;
             const formattedHistoryNote = formatMusicalNote(item.note);
+            const historyDescription = describeMusicalNote(item.note);
 
             return (
               <span
                 key={`${item.note}-${item.instrument}-${item.time}-${idx}`}
-                title={`${formattedHistoryNote} · ${item.instrument}`}
+                title={`${formattedHistoryNote} (${historyDescription}) · ${item.instrument}`}
                 className={[
                   'rounded border px-2 py-0.5 font-mono text-xs transition-colors',
                   isLatest
