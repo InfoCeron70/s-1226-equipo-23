@@ -674,6 +674,8 @@ class AudioEngineService {
   private choirFilterMix: Tone.Gain | null = null;
   private choirReverb: Tone.Reverb | null = null;
   private choirSynth: Tone.PolySynth<Tone.Synth> | null = null;
+  private recorder: Tone.Recorder | null = null;
+  private isRecording = false;
   private activeSequences: Tone.Sequence[] = [];
   private isRunning = false;
 
@@ -686,6 +688,16 @@ class AudioEngineService {
     this.analyser = new Tone.Analyser('fft', 64);
     this.masterGain.connect(this.analyser);
     this.analyser.connect(Tone.getDestination());
+
+    if (Tone.Recorder.supported) {
+      try {
+        this.recorder = new Tone.Recorder();
+        this.masterGain.connect(this.recorder);
+      } catch (error) {
+        console.warn('[CodeVibe Audio] No se pudo inicializar Tone.Recorder:', error);
+        this.recorder = null;
+      }
+    }
 
     this.kickSynth = new Tone.MembraneSynth({
       pitchDecay: 0.04,
@@ -1673,6 +1685,58 @@ class AudioEngineService {
     this.dmBassSynth?.triggerRelease();
     this.dmSnareSynth?.triggerRelease();
     this.isRunning = false;
+  }
+
+  async startRecording(): Promise<void> {
+    try {
+      await Tone.start();
+      this.ensureAudioGraph();
+
+      if (!this.recorder) {
+        console.warn(
+          '[CodeVibe Audio] Tone.Recorder no está disponible en este navegador.',
+        );
+        this.isRecording = false;
+        return;
+      }
+
+      if (this.isRecording || this.recorder.state === 'started') {
+        return;
+      }
+
+      await this.recorder.start();
+      this.isRecording = true;
+    } catch (error) {
+      this.isRecording = false;
+      console.warn('[CodeVibe Audio] No se pudo iniciar la grabación:', error);
+    }
+  }
+
+  async stopRecording(): Promise<Blob | null> {
+    if (
+      !this.recorder ||
+      (!this.isRecording && this.recorder.state === 'stopped')
+    ) {
+      this.isRecording = false;
+      return null;
+    }
+
+    try {
+      const recording = await this.recorder.stop();
+      return recording;
+    } catch (error) {
+      console.warn('[CodeVibe Audio] Error al detener la grabación:', error);
+      return null;
+    } finally {
+      this.isRecording = false;
+    }
+  }
+
+  getIsRecording(): boolean {
+    if (!this.recorder) {
+      return false;
+    }
+    return this.isRecording && this.recorder.state === 'started';
   }
 
   updateBpm(bpm: number): void {
