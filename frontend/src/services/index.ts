@@ -18,6 +18,7 @@ export type {
 } from './assistantFallback';
 export { audioEngine, parseCodeToPattern } from './audioEngine';
 export type {
+  ActiveNoteEvent,
   AudioEngineMode,
   AudioParseResult,
   DarkwaveInstrument,
@@ -25,6 +26,7 @@ export type {
   GuitarInstrument,
   MelodyInstrument,
   MelodyLayer,
+  NoteListener,
   SampleInstrumentKey,
   SampleInstrumentStatus,
   SampleLoadState,

@@ -48,6 +48,14 @@ export interface MelodyLayer {
   notes: string[];
 }
 
+export interface ActiveNoteEvent {
+  note: string;
+  instrument: string;
+  time: number;
+}
+
+export type NoteListener = ((event: ActiveNoteEvent) => void) | null;
+
 export interface AudioParseResult {
   hasKick: boolean;
   hasSnare: boolean;
@@ -130,6 +138,16 @@ const SAMPLE_INSTRUMENT_LABELS: Record<SampleInstrumentKey, string> = {
   'electric-guitar': 'guitarra eléctrica',
 };
 
+const DRUM_DISPLAY_NOTES: Record<DrumSampleKey, string> = {
+  bd: 'BD',
+  sd: 'SD',
+  hh: 'HH',
+  oh: 'OH',
+  cp: 'CP',
+  rim: 'RIM',
+  shaker: 'SHK',
+};
+
 const DEFAULT_FALLBACK_NOTES = ['C4', 'E4', 'G4', 'A4'];
 const DEFAULT_GUITAR_NOTES = ['E2', 'G2', 'A2', 'B2'];
 const DEFAULT_CHOIR_NOTES = ['C3', 'E3', 'G3'];
@@ -144,7 +162,8 @@ const MAX_SPEECH_PHRASES = 4;
 
 const NOTE_REGEX = /\b([a-gA-G](?:#|b)?[1-7])\b/g;
 const NOTE_CALL_REGEX = /\bnote\s*\(\s*(['"`])([\s\S]*?)\1\s*\)/gi;
-const SPEAK_CALL_REGEX = /\bspeak\s*\(\s*(['"`])([\s\S]*?)\1\s*\)/gi;
+const SPEAK_CALL_REGEX =
+  /\bspeak\s*\(\s*(['"`])([\s\S]*?)\1\s*\)(?:\s*\.once\s*\(\s*\))?/gi;
 
 /**
  * Elimina comentarios de línea/bloque y valida balance básico de comillas,
@@ -676,6 +695,8 @@ class AudioEngineService {
   private choirSynth: Tone.PolySynth<Tone.Synth> | null = null;
   private recorder: Tone.Recorder | null = null;
   private isRecording = false;
+  private spokenOnce = new Set<string>();
+  private onNoteListener: NoteListener = null;
   private activeSequences: Tone.Sequence[] = [];
   private isRunning = false;
 
@@ -1297,16 +1318,43 @@ class AudioEngineService {
     };
   }
 
+  setOnNoteListener(listener: NoteListener): () => void {
+    this.onNoteListener = listener;
+    return () => {
+      if (this.onNoteListener === listener) {
+        this.onNoteListener = null;
+      }
+    };
+  }
+
+  private scheduleNoteEmit(
+    note: string,
+    instrument: string,
+    time: number,
+  ): void {
+    if (!this.onNoteListener) {
+      return;
+    }
+    Tone.getDraw().schedule(() => {
+      if (!this.isRunning || !this.onNoteListener) {
+        return;
+      }
+      this.onNoteListener({ note, instrument, time });
+    }, time);
+  }
+
   private triggerDrumLayer(
     sampleKey: DrumSampleKey,
     time: number,
     synthFallback: () => void,
+    emitFallback = true,
   ): void {
     if (this.audioMode === 'samples' && this.drumPlayers?.has(sampleKey)) {
       try {
         const player = this.drumPlayers.player(sampleKey);
         if (player.loaded) {
           player.start(time);
+          this.scheduleNoteEmit(DRUM_DISPLAY_NOTES[sampleKey], 'drums', time);
           return;
         }
       } catch (error) {
@@ -1318,6 +1366,9 @@ class AudioEngineService {
     }
 
     synthFallback();
+    if (emitFallback) {
+      this.scheduleNoteEmit(DRUM_DISPLAY_NOTES[sampleKey], 'drums', time);
+    }
   }
 
   private triggerSamplerOrSynth(
@@ -1359,11 +1410,13 @@ class AudioEngineService {
     this.getSpeechSynthesis()?.cancel();
   }
 
-  private triggerSpeechPhrase(phrase: string): void {
+  private triggerSpeechPhrase(phrase: string, time?: number): void {
     const synth = this.getSpeechSynthesis();
-    if (!synth || !this.isRunning) {
+    if (!synth || !this.isRunning || this.spokenOnce.has(phrase)) {
       return;
     }
+    this.spokenOnce.add(phrase);
+
     if (synth.speaking || synth.pending) {
       synth.cancel();
     }
@@ -1371,6 +1424,10 @@ class AudioEngineService {
     utterance.rate = 0.98;
     utterance.pitch = 0.92;
     synth.speak(utterance);
+
+    if (this.onNoteListener && typeof time === 'number') {
+      this.onNoteListener({ note: 'VOX', instrument: 'speak', time });
+    }
   }
 
   private clearSequences(): void {
@@ -1559,19 +1616,25 @@ class AudioEngineService {
     if (parsed.hasClap && this.snareSynth) {
       const snare = this.snareSynth;
       this.addBinarySequence([0, 0, 1, 0, 0, 0, 1, 0], '8n', (time) =>
-        this.triggerDrumLayer('cp', time, () => {
-          if (!parsed.hasAcousticSnare) {
-            snare.triggerAttackRelease('16n', time);
-          }
-        }),
+        this.triggerDrumLayer(
+          'cp',
+          time,
+          () => {
+            if (!parsed.hasAcousticSnare) {
+              snare.triggerAttackRelease('16n', time);
+            }
+          },
+          !parsed.hasAcousticSnare,
+        ),
       );
     }
 
     if (parsed.hasDmSnare && this.dmSnareSynth) {
       const dmSnare = this.dmSnareSynth;
-      this.addBinarySequence([0, 0, 1, 0, 0, 0, 1, 0], '8n', (time) =>
-        dmSnare.triggerAttackRelease('16n', time),
-      );
+      this.addBinarySequence([0, 0, 1, 0, 0, 0, 1, 0], '8n', (time) => {
+        dmSnare.triggerAttackRelease('16n', time);
+        this.scheduleNoteEmit('SD', 'dm-snare', time);
+      });
     }
 
     if (parsed.hasHihat && this.hihatSynth) {
@@ -1630,6 +1693,7 @@ class AudioEngineService {
         (time, note) => {
           if (note) {
             triggerNote(time, note);
+            this.scheduleNoteEmit(note, layer.instrument, time);
           }
         },
         layer.notes,
@@ -1646,7 +1710,7 @@ class AudioEngineService {
         (time, phrase) => {
           if (!phrase) return;
           Tone.getDraw().schedule(() => {
-            this.triggerSpeechPhrase(phrase);
+            this.triggerSpeechPhrase(phrase, time);
           }, time);
         },
         speechSteps,
@@ -1668,6 +1732,7 @@ class AudioEngineService {
     Tone.getDraw().cancel(0);
     this.clearSequences();
     this.cancelSpeech();
+    this.spokenOnce.clear();
     this.drumPlayers?.stopAll();
     this.pianoSampler?.releaseAll();
     this.guitarSampler?.releaseAll();

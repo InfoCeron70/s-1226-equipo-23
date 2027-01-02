@@ -1,6 +1,9 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Activity, Terminal, Trash2 } from 'lucide-react';
-import { audioEngine } from '../../services/audioEngine';
+import {
+  audioEngine,
+  type ActiveNoteEvent,
+} from '../../services/audioEngine';
 import { useAppStore } from '../../store/useAppStore';
 import type { StudioLogEntry, StudioLogTone } from './types';
 
@@ -97,6 +100,103 @@ function drawFrequencyFrame(
   }
 
   ctx.restore();
+}
+
+function LiveNoteMonitorView({
+  active,
+  history,
+  isPlaying,
+}: {
+  active: ActiveNoteEvent | null;
+  history: readonly ActiveNoteEvent[];
+  isPlaying: boolean;
+}) {
+  return (
+    <div
+      aria-label="Monitor de notas en tiempo real"
+      className="flex flex-wrap items-center justify-between gap-3 border-t border-zinc-800/90 bg-zinc-900/55 px-4 py-2.5"
+    >
+      <div className="flex items-center gap-3">
+        <div
+          className={[
+            'flex h-11 min-w-14 items-center justify-center rounded-lg border px-2.5 font-mono text-xl font-bold tracking-tight transition-colors',
+            active
+              ? 'border-cyan-400/50 bg-cyan-400/10 text-cyan-200 shadow-[0_0_14px_rgb(34_211_238_/_0.18)]'
+              : 'border-zinc-800 bg-zinc-950 text-zinc-400',
+          ].join(' ')}
+        >
+          {active ? active.note : '—'}
+        </div>
+
+        <div className="min-w-0">
+          <p className="text-xs font-medium tracking-wider text-zinc-400 uppercase">
+            Nota activa
+          </p>
+          <p
+            className={[
+              'truncate font-mono text-xs font-semibold',
+              active ? 'text-emerald-300' : 'text-zinc-300',
+            ].join(' ')}
+          >
+            {active ? active.instrument : 'Standby'}
+          </p>
+        </div>
+      </div>
+
+      <div
+        aria-label="Últimas notas reproducidas"
+        className="flex flex-wrap items-center gap-1.5"
+      >
+        {history.length === 0 ? (
+          <span className="font-mono text-xs text-zinc-400">
+            {isPlaying ? 'Esperando notas...' : 'Sin notas recientes'}
+          </span>
+        ) : (
+          history.map((item, idx) => {
+            const isLatest = idx === history.length - 1;
+            return (
+              <span
+                key={`${item.note}-${item.instrument}-${item.time}-${idx}`}
+                title={`${item.note} · ${item.instrument}`}
+                className={[
+                  'rounded border px-2 py-0.5 font-mono text-xs transition-colors',
+                  isLatest
+                    ? 'border-cyan-400/45 bg-cyan-400/10 text-cyan-200'
+                    : 'border-zinc-800 bg-zinc-950/90 text-zinc-300',
+                ].join(' ')}
+              >
+                {item.note}
+              </span>
+            );
+          })
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ActiveLiveNoteMonitor() {
+  const [monitor, setMonitor] = useState<{
+    active: ActiveNoteEvent | null;
+    history: ActiveNoteEvent[];
+  }>({ active: null, history: [] });
+
+  useEffect(() => {
+    return audioEngine.setOnNoteListener((event) => {
+      setMonitor((prev) => ({
+        active: event,
+        history: [...prev.history, event].slice(-4),
+      }));
+    });
+  }, []);
+
+  return (
+    <LiveNoteMonitorView
+      active={monitor.active}
+      history={monitor.history}
+      isPlaying
+    />
+  );
 }
 
 export function ConsoleAndVisualizerPanel({
@@ -198,7 +298,7 @@ export function ConsoleAndVisualizerPanel({
 
         <div
           ref={canvasContainerRef}
-          className="relative h-36 w-full overflow-hidden bg-zinc-950"
+          className="relative h-28 w-full overflow-hidden bg-zinc-950"
         >
           {/* Cuadrícula sutil de osciloscopio */}
           <div
@@ -217,6 +317,13 @@ export function ConsoleAndVisualizerPanel({
             className="relative z-10 block h-full w-full"
           />
         </div>
+
+        {/* Monitor compacto de nota / sonido activo */}
+        {isPlaying ? (
+          <ActiveLiveNoteMonitor />
+        ) : (
+          <LiveNoteMonitorView active={null} history={[]} isPlaying={false} />
+        )}
       </section>
 
       {/* Consola de salida en tiempo real */}
