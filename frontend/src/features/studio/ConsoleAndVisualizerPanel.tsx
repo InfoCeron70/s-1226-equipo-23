@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Activity, Terminal, Trash2 } from 'lucide-react';
+import { Activity, AudioWaveform, Terminal, Trash2 } from 'lucide-react';
 import {
   audioEngine,
   type ActiveNoteEvent,
@@ -102,6 +102,88 @@ function drawFrequencyFrame(
   ctx.restore();
 }
 
+const PERCUSSION_NOTES = new Set([
+  'BD',
+  'SD',
+  'CP',
+  'HH',
+  'OH',
+  'RIM',
+  'SHK',
+]);
+
+const HARMONIC_INSTRUMENTS = new Set([
+  'piano',
+  'rhodes',
+  'pad',
+  'choir',
+  'dm-strings',
+  'dm-brass',
+]);
+
+/**
+ * Convierte alteraciones musicales (# / b) en glifos tipográficos reales (♯ / ♭)
+ * únicamente para su visualización en el Monitor de Notas.
+ */
+function formatMusicalNote(note: string): string {
+  const match = /^([A-Ga-g])(#|b)?([0-8])$/.exec(note.trim());
+  if (!match) {
+    return note;
+  }
+  const [, letter, accidental, octave] = match;
+  const formattedAccidental =
+    accidental === '#' ? '♯' : accidental === 'b' ? '♭' : '';
+  return `${letter.toUpperCase()}${formattedAccidental}${octave}`;
+}
+
+function NoteEventGlyph({ active }: { active: ActiveNoteEvent | null }) {
+  if (!active) {
+    return (
+      <span
+        aria-hidden="true"
+        className="font-serif text-lg leading-none text-zinc-500"
+      >
+        𝄞
+      </span>
+    );
+  }
+
+  if (active.note === 'VOX' || active.instrument === 'speak') {
+    return (
+      <AudioWaveform
+        aria-hidden="true"
+        className="h-4 w-4 shrink-0 text-cyan-300"
+      />
+    );
+  }
+
+  if (
+    PERCUSSION_NOTES.has(active.note) ||
+    active.instrument === 'drums' ||
+    active.instrument === 'dm-snare'
+  ) {
+    return (
+      <span
+        aria-hidden="true"
+        className="font-sans text-base leading-none text-cyan-300"
+      >
+        ♩
+      </span>
+    );
+  }
+
+  const melodicGlyph = HARMONIC_INSTRUMENTS.has(active.instrument) ? '♫' : '♪';
+
+  return (
+    <span
+      aria-hidden="true"
+      className="font-sans text-lg leading-none text-cyan-400"
+    >
+      {melodicGlyph}
+    </span>
+  );
+}
+
 function LiveNoteMonitorView({
   active,
   history,
@@ -111,6 +193,8 @@ function LiveNoteMonitorView({
   history: readonly ActiveNoteEvent[];
   isPlaying: boolean;
 }) {
+  const displayNote = active ? formatMusicalNote(active.note) : '—';
+
   return (
     <div
       aria-label="Monitor de notas en tiempo real"
@@ -119,13 +203,14 @@ function LiveNoteMonitorView({
       <div className="flex items-center gap-3">
         <div
           className={[
-            'flex h-11 min-w-14 items-center justify-center rounded-lg border px-2.5 font-mono text-xl font-bold tracking-tight transition-colors',
+            'flex h-11 min-w-16 items-center justify-center gap-1.5 rounded-lg border px-3 font-mono text-xl font-bold tracking-tight transition-colors',
             active
               ? 'border-cyan-400/50 bg-cyan-400/10 text-cyan-200 shadow-[0_0_14px_rgb(34_211_238_/_0.18)]'
               : 'border-zinc-800 bg-zinc-950 text-zinc-400',
           ].join(' ')}
         >
-          {active ? active.note : '—'}
+          <NoteEventGlyph active={active} />
+          <span>{displayNote}</span>
         </div>
 
         <div className="min-w-0">
@@ -154,10 +239,12 @@ function LiveNoteMonitorView({
         ) : (
           history.map((item, idx) => {
             const isLatest = idx === history.length - 1;
+            const formattedHistoryNote = formatMusicalNote(item.note);
+
             return (
               <span
                 key={`${item.note}-${item.instrument}-${item.time}-${idx}`}
-                title={`${item.note} · ${item.instrument}`}
+                title={`${formattedHistoryNote} · ${item.instrument}`}
                 className={[
                   'rounded border px-2 py-0.5 font-mono text-xs transition-colors',
                   isLatest
@@ -165,7 +252,7 @@ function LiveNoteMonitorView({
                     : 'border-zinc-800 bg-zinc-950/90 text-zinc-300',
                 ].join(' ')}
               >
-                {item.note}
+                {formattedHistoryNote}
               </span>
             );
           })
